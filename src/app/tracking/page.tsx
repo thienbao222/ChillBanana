@@ -41,6 +41,65 @@ import { useWebsitePreferences, useWebsiteText } from "@/context/WebsitePreferen
 import { DEFAULT_EXCHANGE_RATE } from "@/features/pricing/calculator";
 import "@/styles/NeoDaylightCosmos.css";
 
+function getCarrierTrackingInfo(rawTrack?: string | null): { carrierLabel: string; code: string; url: string | null } | null {
+  if (!rawTrack) return null;
+  const trimmed = rawTrack.trim();
+  if (!trimmed) return null;
+
+  const colonIdx = trimmed.indexOf(":");
+  const prefix = colonIdx >= 0 ? trimmed.slice(0, colonIdx).trim().toLowerCase() : "";
+  const code = (colonIdx >= 0 ? trimmed.slice(colonIdx + 1) : trimmed).trim();
+  const cleanCode = code.replace(/[\s-]/g, "");
+
+  if (prefix.includes("yamato") || prefix.includes("kuroneko") || /^4\d{11}$/.test(cleanCode)) {
+    return {
+      carrierLabel: "Yamato Transport",
+      code,
+      url: `https://track.kuronekoyamato.co.jp/english/tracking?number=${encodeURIComponent(cleanCode)}`,
+    };
+  }
+  if (prefix.includes("sagawa")) {
+    return {
+      carrierLabel: "Sagawa Express",
+      code,
+      url: `https://k2k.sagawa-exp.co.jp/p/web/okurijosearch.do?okurijoNo=${encodeURIComponent(cleanCode)}`,
+    };
+  }
+  if (prefix.includes("japan post") || prefix.includes("jp post") || prefix.includes("yu-pack") || /^[A-Z]{2}\d{9}JP$/i.test(cleanCode)) {
+    return {
+      carrierLabel: "Japan Post",
+      code,
+      url: `https://trackings.post.japanpost.jp/services/srv/search/?requestNo1=${encodeURIComponent(cleanCode)}&search.x=1&locale=en`,
+    };
+  }
+  if (prefix.includes("viettel") || /^vtp/i.test(cleanCode)) {
+    return {
+      carrierLabel: "ViettelPost",
+      code,
+      url: `https://viettelpost.com.vn/tra-cuu-hanh-trinh-don/?id=${encodeURIComponent(code)}`,
+    };
+  }
+  if (prefix.includes("ghn")) {
+    return {
+      carrierLabel: "Giao Hàng Nhanh (GHN)",
+      code,
+      url: `https://donhang.ghn.vn/?order_code=${encodeURIComponent(code)}`,
+    };
+  }
+  if (prefix.includes("ghtk")) {
+    return {
+      carrierLabel: "Giao Hàng Tiết Kiệm",
+      code,
+      url: `https://i.ghtk.vn/${encodeURIComponent(code)}`,
+    };
+  }
+  return {
+    carrierLabel: colonIdx >= 0 ? trimmed.slice(0, colonIdx).trim() : "Hãng vận chuyển",
+    code,
+    url: null,
+  };
+}
+
 function TrackingCosmosContent() {
   const searchParams = useSearchParams();
   const { customer, openAuthModal, logout } = useAuth();
@@ -76,6 +135,7 @@ function TrackingCosmosContent() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Cấu hình tài khoản nhận cọc VietQR (ưu tiên biến môi trường, đồng bộ với NeoDaylightCosmos)
+  const isDemoShowcase = process.env.NEXT_PUBLIC_APP_ENV === "demo";
   const bankBin = process.env.NEXT_PUBLIC_BANK_BIN || "970422";
   const bankAccount = process.env.NEXT_PUBLIC_BANK_ACCOUNT || "";
   const bankOwner = process.env.NEXT_PUBLIC_BANK_OWNER || "CHILLBANANA VIETNAM";
@@ -261,8 +321,8 @@ function TrackingCosmosContent() {
       return;
     }
 
-    // Hỗ trợ mã đơn mô phỏng trực quan nhanh (Demo Order)
-    if (c.toUpperCase() === "CB-2026-DEMO" || c.toUpperCase() === "CB-DEMO" || c.toUpperCase() === "CB-2026-TOKYO") {
+    // Hỗ trợ mã đơn mô phỏng trực quan nhanh (chỉ bật khi NEXT_PUBLIC_APP_ENV === "demo")
+    if (isDemoShowcase && (c.toUpperCase() === "CB-2026-DEMO" || c.toUpperCase() === "CB-DEMO" || c.toUpperCase() === "CB-2026-TOKYO")) {
       setLoading(true);
       setError("");
       setRequiresEmailAccess(false);
@@ -912,7 +972,10 @@ function TrackingCosmosContent() {
                               ? "track-badge-gray"
                               : item.paymentStatus === "UNPAID"
                               ? "track-badge-gray"
-                              : item.paymentStatus === "DEPOSITED_50" || item.paymentStatus === "DEPOSITED_70"
+                              : item.paymentStatus === "DEPOSITED_50" ||
+                                item.paymentStatus === "DEPOSITED_70" ||
+                                item.paymentStatus === "DEPOSITED_100" ||
+                                item.paymentStatus === "PENDING_RECONCILE"
                               ? "track-badge-gold"
                               : "track-badge-green"
                           }`}
@@ -921,6 +984,10 @@ function TrackingCosmosContent() {
                             ? t("Đã hoàn tiền")
                             : item.paymentStatus === "UNPAID"
                             ? t("Chờ cọc")
+                            : item.paymentStatus === "PENDING_RECONCILE"
+                            ? t("Chờ đối soát CK")
+                            : item.paymentStatus === "DEPOSITED_100"
+                            ? t("Đã TT tiền hàng (Chờ cân ký)")
                             : item.paymentStatus === "DEPOSITED_70"
                             ? t("Đã cọc 70%")
                             : item.paymentStatus === "DEPOSITED_50"
@@ -1052,19 +1119,23 @@ function TrackingCosmosContent() {
                 </>
               )}
 
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-banana-500" /> Xem mẫu:
-              </span>
-              <button
-                type="button"
-                className="track-chip-item track-demo-chip"
-                onClick={() => {
-                  setSearchCode("CB-2026-DEMO");
-                  fetchOrder("CB-2026-DEMO");
-                }}
-              >
-                <span>🚀 #CB-2026-DEMO (Đang bay Tokyo ✈️ VN)</span>
-              </button>
+              {isDemoShowcase && (
+                <>
+                  <span className="text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5 text-banana-500" /> Xem mẫu:
+                  </span>
+                  <button
+                    type="button"
+                    className="track-chip-item track-demo-chip"
+                    onClick={() => {
+                      setSearchCode("CB-2026-DEMO");
+                      fetchOrder("CB-2026-DEMO");
+                    }}
+                  >
+                    <span>🚀 #CB-2026-DEMO (Đang bay Tokyo ✈️ VN)</span>
+                  </button>
+                </>
+              )}
             </div>
 
             <p className="track-search-hint" style={{ textAlign: "center", fontSize: "0.75rem", color: "var(--muted)", margin: "4px 0 0" }}>
@@ -1169,17 +1240,19 @@ function TrackingCosmosContent() {
                   <Link href="/#quote" className="cta" style={{ textDecoration: "none", display: "inline-flex", padding: "10px 22px", fontSize: "0.85rem" }}>
                     <span>✦ {t("Tạo Đơn Hàng Mới Ngay")}</span>
                   </Link>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchCode("CB-2026-DEMO");
-                      fetchOrder("CB-2026-DEMO");
-                    }}
-                    className="btn2"
-                    style={{ padding: "10px 18px", fontSize: "0.82rem" }}
-                  >
-                    <span>Xem Dữ Liệu Đơn Mẫu</span> <ExternalLink className="w-3.5 h-3.5 ml-1.5" />
-                  </button>
+                  {isDemoShowcase && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchCode("CB-2026-DEMO");
+                        fetchOrder("CB-2026-DEMO");
+                      }}
+                      className="btn2"
+                      style={{ padding: "10px 18px", fontSize: "0.82rem" }}
+                    >
+                      <span>Xem Dữ Liệu Đơn Mẫu</span> <ExternalLink className="w-3.5 h-3.5 ml-1.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             )}
@@ -1248,6 +1321,10 @@ function TrackingCosmosContent() {
                             ? t("Đã hoàn tiền")
                             : order.paymentStatus === "PAID_100"
                             ? t("Đã thanh toán 100%")
+                            : order.paymentStatus === "DEPOSITED_100"
+                            ? t("Đã TT tiền hàng (Chờ cân ký)")
+                            : order.paymentStatus === "PENDING_RECONCILE"
+                            ? t("Chờ đối soát chuyển khoản")
                             : order.paymentStatus === "DEPOSITED_70"
                             ? t("Đã cọc 70%")
                             : order.paymentStatus === "DEPOSITED_50"
@@ -1282,44 +1359,76 @@ function TrackingCosmosContent() {
                   {/* Vận đơn đối tác nếu có */}
                   {(order.jpDomesticTrack || order.vnDomesticTrack) && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                      {order.jpDomesticTrack && (
-                        <div className="track-item flex items-center justify-between gap-3" style={{ padding: "14px 18px" }}>
-                          <div className="flex items-center gap-3">
-                            <span style={{ fontSize: "1.5rem" }}>🇯🇵</span>
-                            <div>
-                              <small style={{ color: "var(--muted)", display: "block" }}>{t("Vận đơn nội địa Nhật Bản:")}</small>
-                              <b style={{ fontFamily: "monospace", fontSize: "0.9rem" }}>{order.jpDomesticTrack}</b>
+                      {order.jpDomesticTrack && (() => {
+                        const trackInfo = getCarrierTrackingInfo(order.jpDomesticTrack);
+                        return (
+                          <div className="track-item flex items-center justify-between gap-3" style={{ padding: "14px 18px" }}>
+                            <div className="flex items-center gap-3">
+                              <span style={{ fontSize: "1.5rem" }}>🇯🇵</span>
+                              <div>
+                                <small style={{ color: "var(--muted)", display: "block" }}>{t("Vận đơn nội địa Nhật Bản:")}</small>
+                                <b style={{ fontFamily: "monospace", fontSize: "0.9rem" }}>{order.jpDomesticTrack}</b>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {trackInfo?.url && (
+                                <a
+                                  href={trackInfo.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="track-action-btn"
+                                  title={`Tra cứu trực tiếp trên ${trackInfo.carrierLabel}`}
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleCopyOrderCode(order.jpDomesticTrack || "")}
+                                className="track-action-btn"
+                                title="Sao chép mã vận đơn Nhật"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyOrderCode(order.jpDomesticTrack || "")}
-                            className="track-action-btn"
-                            title="Sao chép mã vận đơn Nhật"
-                          >
-                            <Copy className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      )}
-                      {order.vnDomesticTrack && (
-                        <div className="track-item flex items-center justify-between gap-3" style={{ padding: "14px 18px" }}>
-                          <div className="flex items-center gap-3">
-                            <span style={{ fontSize: "1.5rem" }}>🇻🇳</span>
-                            <div>
-                              <small style={{ color: "var(--muted)", display: "block" }}>{t("Vận đơn giao hàng tại Việt Nam:")}</small>
-                              <b style={{ fontFamily: "monospace", fontSize: "0.9rem", color: "#167a48" }}>{order.vnDomesticTrack}</b>
+                        );
+                      })()}
+                      {order.vnDomesticTrack && (() => {
+                        const trackInfo = getCarrierTrackingInfo(order.vnDomesticTrack);
+                        return (
+                          <div className="track-item flex items-center justify-between gap-3" style={{ padding: "14px 18px" }}>
+                            <div className="flex items-center gap-3">
+                              <span style={{ fontSize: "1.5rem" }}>🇻🇳</span>
+                              <div>
+                                <small style={{ color: "var(--muted)", display: "block" }}>{t("Vận đơn giao hàng tại Việt Nam:")}</small>
+                                <b style={{ fontFamily: "monospace", fontSize: "0.9rem", color: "#167a48" }}>{order.vnDomesticTrack}</b>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {trackInfo?.url && (
+                                <a
+                                  href={trackInfo.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="track-action-btn"
+                                  title={`Tra cứu trực tiếp trên ${trackInfo.carrierLabel}`}
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleCopyOrderCode(order.vnDomesticTrack || "")}
+                                className="track-action-btn"
+                                title="Sao chép mã vận đơn Việt Nam"
+                              >
+                                <Copy className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => handleCopyOrderCode(order.vnDomesticTrack || "")}
-                            className="track-action-btn"
-                            title="Sao chép mã vận đơn Việt Nam"
-                          >
-                            <Copy className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   )}
                 </div>
@@ -1350,7 +1459,7 @@ function TrackingCosmosContent() {
                         <b>{order.productPriceVnd?.toLocaleString("vi-VN")} đ</b>
                       </div>
                       <div className="flex justify-between py-1 border-b border-slate-100">
-                        <span style={{ color: "var(--muted)" }}>{t("Phí mua hộ & bảo hiểm (4%):")}</span>
+                        <span style={{ color: "var(--muted)" }}>{t("Phí dịch vụ mua hộ (bậc thang):")}</span>
                         <b>{order.serviceFeeVnd?.toLocaleString("vi-VN")} đ</b>
                       </div>
                       <div className="flex justify-between py-1 border-b border-slate-100">
@@ -1366,13 +1475,25 @@ function TrackingCosmosContent() {
                         <b style={{ fontSize: "1.15rem", color: "#8a5a00" }}>{order.depositAmountVnd?.toLocaleString("vi-VN")} đ</b>
                       </div>
                       {/* Trạng thái tất toán / COD */}
-                      {(order.paymentStatus === "DEPOSITED_50" || order.paymentStatus === "DEPOSITED_70") && order.status !== "COMPLETED" && (
+                      {(order.paymentStatus === "DEPOSITED_50" || order.paymentStatus === "DEPOSITED_70" || order.paymentStatus === "DEPOSITED_100") && order.status !== "COMPLETED" && (
                         <div className="flex justify-between py-2 mt-1" style={{ background: "rgba(234,88,12,0.1)", padding: "10px 14px", borderRadius: "14px", border: "1px dashed rgba(234,88,12,0.4)" }}>
                           <span style={{ fontWeight: 700, color: "#c2410c", fontSize: "0.82rem" }}>
-                            {t(`Cần tất toán khi nhận hàng (${100 - (order.depositPercent || (order.paymentStatus === "DEPOSITED_70" ? 70 : 50))}% còn lại + Cước bay):`)}
+                            {order.paymentStatus === "DEPOSITED_100"
+                              ? t("Cước bay & phụ phí cân nặng thực tế cần tất toán khi về kho:")
+                              : t(`Cần tất toán khi nhận hàng (${100 - (order.depositPercent || (order.paymentStatus === "DEPOSITED_70" ? 70 : 50))}% còn lại + Cước bay):`)}
                           </span>
                           <b style={{ fontSize: "1.05rem", color: "#c2410c" }}>
                             {Math.max(0, (order.totalVnd || 0) - (order.depositAmountVnd || 0)).toLocaleString("vi-VN")} đ
+                          </b>
+                        </div>
+                      )}
+                      {order.paymentStatus === "PENDING_RECONCILE" && (
+                        <div className="flex justify-between py-2 mt-1" style={{ background: "rgba(245,158,11,0.12)", padding: "10px 14px", borderRadius: "14px", border: "1px dashed rgba(217,119,6,0.45)" }}>
+                          <span style={{ fontWeight: 700, color: "#b45309", fontSize: "0.82rem" }}>
+                            ⏳ {t("Giao dịch chuyển khoản đang chờ đối soát tự động:")}
+                          </span>
+                          <b style={{ fontSize: "0.95rem", color: "#b45309" }}>
+                            {t("Vui lòng đợi xác nhận")}
                           </b>
                         </div>
                       )}
@@ -1396,22 +1517,33 @@ function TrackingCosmosContent() {
                           <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 space-y-3">
                             <div>
                               <p className="font-bold text-sky-950">Thanh toán đơn hàng</p>
-                              <p className="text-xs text-amber-800">Luồng dưới đây chỉ dùng để kiểm thử sandbox/mô phỏng, không thu tiền thật và không xác nhận đơn đã thanh toán.</p>
+                              {isDemoShowcase ? (
+                                <p className="text-xs text-amber-800">Chế độ Demo/Sandbox đang bật — luồng dưới đây dùng để trải nghiệm, không thu tiền thật.</p>
+                              ) : (
+                                <p className="text-xs text-sky-800">Quý khách có thể thanh toán trực tuyến qua cổng VNPAY hoặc chuyển khoản VietQR theo đúng mã đơn bên dưới.</p>
+                              )}
                               {order.reservationExpiresAt && <p className="text-xs text-sky-800 mt-1">Thời hạn giữ hàng đến {new Date(order.reservationExpiresAt).toLocaleString("vi-VN")}.</p>}
                             </div>
                             <button onClick={() => handlePayVnpay("DEPOSIT")} disabled={isRedirectingVnpay} className="w-full rounded-xl bg-[#0066CC] px-4 py-3 text-sm font-bold text-white disabled:opacity-60 flex items-center justify-center gap-2">
-                              <CreditCard className="w-4 h-4" />{isRedirectingVnpay ? "Đang mở trang kiểm thử..." : "Thử luồng thanh toán"}
+                              <CreditCard className="w-4 h-4" />
+                              {isRedirectingVnpay
+                                ? isDemoShowcase
+                                  ? "Đang mở trang kiểm thử..."
+                                  : "Đang mở cổng VNPAY..."
+                                : isDemoShowcase
+                                ? "Thử luồng thanh toán"
+                                : "Thanh toán qua VNPAY"}
                             </button>
                             <div className="text-center text-xs text-slate-600">
                               {bankAccount ? (
                                 <>
-                                  <p>Hoặc chuyển khoản VietQR, nội dung: <strong>{order.orderCode}</strong></p>
+                                  <p>Hoặc chuyển khoản VietQR ({bankName} · STK: <strong>{bankAccount}</strong>), nội dung: <strong>{order.orderCode}</strong></p>
                                   <img src={`https://img.vietqr.io/image/${bankBin}-${bankAccount}-compact2.png?amount=${order.depositAmountVnd}&addInfo=${encodeURIComponent(order.orderCode)}&accountName=${encodeURIComponent(bankOwner)}`} alt="Mã VietQR thanh toán đơn hàng" className="mx-auto mt-2 w-48 rounded-xl border border-white bg-white p-2" />
                                 </>
                               ) : (
                                 <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 p-2 text-amber-800 text-xs">
                                   <p className="font-semibold">Chưa cấu hình tài khoản VietQR</p>
-                                  <p>Vui lòng thử luồng thanh toán VNPAY hoặc liên hệ CSKH ChillBanana để nhận thông tin chuyển khoản.</p>
+                                  <p>Vui lòng thanh toán qua VNPAY hoặc liên hệ CSKH ChillBanana để nhận thông tin chuyển khoản.</p>
                                 </div>
                               )}
                             </div>
@@ -1454,7 +1586,7 @@ function TrackingCosmosContent() {
                           {bankAccount ? (
                             <>
                               <p className="font-medium text-slate-800">
-                                Hoặc chuyển khoản VietQR, nội dung: <strong>{order.orderCode} TT</strong>
+                                Hoặc chuyển khoản VietQR ({bankName} · STK: <strong>{bankAccount}</strong>), nội dung: <strong>{order.orderCode} TT</strong>
                               </p>
                               <img
                                 src={`https://img.vietqr.io/image/${bankBin}-${bankAccount}-compact2.png?amount=${Math.max(0, (order.totalVnd || 0) - (order.depositAmountVnd || 0))}&addInfo=${encodeURIComponent(order.orderCode + " TT")}&accountName=${encodeURIComponent(bankOwner)}`}
@@ -1674,17 +1806,75 @@ function TrackingCosmosContent() {
                             {vnJpShipment.japanCourier || "Yamato / Sagawa / Japan Post"}
                           </span>
                         </div>
-                        {vnJpShipment.japanTrackingCode && (
-                          <div className="flex justify-between">
-                            <span style={{ color: "var(--muted)" }}>Mã tra cứu nội địa Nhật:</span>
-                            <span className="font-mono font-bold text-banana-600">
-                              {vnJpShipment.japanTrackingCode}
-                            </span>
-                          </div>
-                        )}
+                        {vnJpShipment.japanTrackingCode && (() => {
+                          const jpTrackInfo = getCarrierTrackingInfo(
+                            vnJpShipment.japanCourier
+                              ? `${vnJpShipment.japanCourier}: ${vnJpShipment.japanTrackingCode}`
+                              : vnJpShipment.japanTrackingCode
+                          );
+                          return (
+                            <div className="flex items-center justify-between gap-2">
+                              <span style={{ color: "var(--muted)" }}>Mã tra cứu nội địa Nhật:</span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono font-bold text-banana-600">
+                                  {vnJpShipment.japanTrackingCode}
+                                </span>
+                                {jpTrackInfo?.url && (
+                                  <a
+                                    href={jpTrackInfo.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-600 hover:underline"
+                                    title={`Tra cứu trực tiếp trên ${jpTrackInfo.carrierLabel}`}
+                                  >
+                                    Tra cứu <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
                   </div>
+
+                  {vnJpShipment.status === "WAREHOUSE_VN_INSPECTED" && vnJpShipment.paymentStatus === "UNPAID" && (vnJpShipment.totalShippingFeeVnd || 0) > 0 && (
+                    <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-amber-950 text-sm">Thanh toán cước vận chuyển VN → JP</p>
+                          <p className="text-xs text-amber-900 mt-0.5">
+                            Kiện hàng đã được kiểm tra và cân đo xong ({vnJpShipment.chargeableWeightKg ?? 0} kg × {(vnJpShipment.unitPricePerKg || 0).toLocaleString("vi-VN")} đ/kg).
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[11px] text-amber-800 block">Tổng cước cần thanh toán</span>
+                          <span className="text-lg font-black text-rose-600 font-mono">
+                            {Number(vnJpShipment.totalShippingFeeVnd).toLocaleString("vi-VN")} đ
+                          </span>
+                        </div>
+                      </div>
+
+                      {bankAccount ? (
+                        <div className="text-center text-xs text-slate-700 pt-2 border-t border-amber-200 space-y-2">
+                          <p>
+                            Chuyển khoản VietQR ({bankName} · STK: <strong>{bankAccount}</strong>), nội dung:{" "}
+                            <strong className="font-mono text-rose-700">{vnJpShipment.trackingCode}</strong>
+                          </p>
+                          <img
+                            src={`https://img.vietqr.io/image/${bankBin}-${bankAccount}-compact2.png?amount=${Math.round(Number(vnJpShipment.totalShippingFeeVnd))}&addInfo=${encodeURIComponent(vnJpShipment.trackingCode)}&accountName=${encodeURIComponent(bankOwner)}`}
+                            alt="Mã VietQR thanh toán cước VN → JP"
+                            className="mx-auto w-48 rounded-xl border border-white bg-white p-2 shadow-sm"
+                          />
+                        </div>
+                      ) : (
+                        <div className="rounded-xl border border-amber-200 bg-white p-2.5 text-amber-800 text-xs text-center">
+                          <p className="font-semibold">Chưa cấu hình tài khoản VietQR</p>
+                          <p>Vui lòng liên hệ CSKH ChillBanana và đọc mã vận đơn {vnJpShipment.trackingCode} để nhận hướng dẫn chuyển khoản.</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             )}

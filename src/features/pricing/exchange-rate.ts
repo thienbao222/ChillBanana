@@ -27,6 +27,14 @@ const FALLBACK_RATE: LiveRateData = {
   isVolatile: false,
 };
 
+export function shouldAllowDemoFallbackRate(env: NodeJS.ProcessEnv = process.env): boolean {
+  const isTestEnv =
+    env.NODE_ENV === "test" ||
+    env.VITEST === "true" ||
+    env.APP_ENV === "test";
+  return !isTestEnv && env.APP_ENV === "demo" && env.DEMO_ALLOW_FALLBACK_RATE !== "false";
+}
+
 let cachedRate: LiveRateData = FALLBACK_RATE;
 let lastFetchTime = 0;
 let lastFetchSucceeded = false;
@@ -189,11 +197,7 @@ export async function fetchLiveExchangeRate(): Promise<LiveRateData> {
   lastFetchTime = now;
   lastFetchSucceeded = false;
 
-  const isTestEnv =
-    process.env.NODE_ENV === "test" ||
-    process.env.VITEST === "true" ||
-    process.env.APP_ENV === "test";
-  const allowDemoFallback = !isTestEnv && process.env.DEMO_ALLOW_FALLBACK_RATE !== "false";
+  const allowDemoFallback = shouldAllowDemoFallbackRate(process.env);
 
   // Nếu còn cache hợp lệ từ lần trước → dùng lại, đánh dấu stale
   if (cachedRate.rate > 0 && !cachedRate.isFallback) {

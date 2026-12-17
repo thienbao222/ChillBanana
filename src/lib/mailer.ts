@@ -201,9 +201,12 @@ export async function sendOrderCreatedEmail(order: any, logId?: string): Promise
   const isPriceVerified = order.isPriceVerified === true;
   const depositPercent = order.depositPercent === 100 ? 100 : order.depositPercent === 70 ? 70 : 50;
   const paymentMode = resolvePaymentMode();
+  const isDemoAppEnv = process.env.APP_ENV === "demo";
   const paymentInstructions = !isPriceVerified
     ? `<div style="background-color:#FFF7ED;border:1px solid #FED7AA;padding:16px;border-radius:12px;margin:20px 0;font-size:13px;color:#7C2D12"><p style="margin:0 0 8px;font-weight:bold">Đơn hàng đang chờ ChillBanana kiểm tra và xác nhận báo giá.</p><p style="margin:4px 0">Vui lòng chưa thanh toán. Khi báo giá được duyệt, trang theo dõi sẽ hiển thị hướng dẫn phù hợp.</p></div>`
-    : `<div style="background-color:#FFF8E6;border:1px solid #F4D27D;padding:16px;border-radius:12px;margin:20px 0;font-size:13px;color:#713F12"><p style="margin:0 0 8px;font-weight:bold">Luồng thanh toán hiện chỉ dành cho kiểm thử.</p><p style="margin:4px 0">${paymentMode === "sandbox" ? "VNPAY sandbox" : "Thanh toán mô phỏng"} không thu tiền thật. Không chuyển khoản thật; kết quả thử nghiệm không xác nhận đơn đã thanh toán hay bắt đầu mua hàng.</p></div>`;
+    : isDemoAppEnv
+    ? `<div style="background-color:#FFF8E6;border:1px solid #F4D27D;padding:16px;border-radius:12px;margin:20px 0;font-size:13px;color:#713F12"><p style="margin:0 0 8px;font-weight:bold">Luồng thanh toán hiện chỉ dành cho kiểm thử.</p><p style="margin:4px 0">${paymentMode === "sandbox" ? "VNPAY sandbox" : "Thanh toán mô phỏng"} không thu tiền thật. Không chuyển khoản thật; kết quả thử nghiệm không xác nhận đơn đã thanh toán hay bắt đầu mua hàng.</p></div>`
+    : `<div style="background-color:#ECFDF5;border:1px solid #A7F3D0;padding:16px;border-radius:12px;margin:20px 0;font-size:13px;color:#065F46"><p style="margin:0 0 8px;font-weight:bold">Hướng dẫn thanh toán đặt cọc (${depositPercent}%)</p><p style="margin:4px 0">Quý khách vui lòng mở trang theo dõi đơn hàng để thanh toán ${order.depositAmountVnd ? `${order.depositAmountVnd.toLocaleString("vi-VN")} đ` : `mức ${depositPercent}%`} qua VietQR với nội dung chuyển khoản là mã đơn hàng <strong>${orderCode}</strong>.</p></div>`;
 
   const html = `
     <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 20px; overflow: hidden; background-color: #ffffff; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);">

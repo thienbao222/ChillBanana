@@ -136,7 +136,7 @@ const JAPANESE_UI_COPY: Record<string, string> = {
   "Giá gốc tại Nhật:": "日本での商品価格：",
   "Tỷ giá áp dụng:": "適用為替レート：",
   "Tiền hàng quy đổi:": "換算後の商品代金：",
-  "Phí mua hộ & bảo hiểm (4%):": "購入代行・補償料（4%）：",
+  "Phí dịch vụ mua hộ (bậc thang):": "購入代行手数料（段階制）：",
   "Cước bay quốc tế:": "国際送料：",
   "Tổng tiền hàng:": "商品代金合計：",
   "Thanh toán chưa hoàn tất": "お支払いが完了していません",

@@ -39,6 +39,10 @@ const systemConfigSeed = [
 ];
 
 async function main() {
+  if (process.env.APP_ENV === "production" && process.env.ALLOW_PRODUCTION_SEED !== "1") {
+    console.warn("⛔ [SEED BLOCKED] Từ chối chạy prisma/seed.js trên môi trường APP_ENV=production để tránh ghi đè dữ liệu thật.");
+    return;
+  }
   console.log("🌱 Bắt đầu khởi tạo dữ liệu mẫu cho ChillBanana (Prisma + Neon Postgres)...");
 
   // 1. Tạo tài khoản Admin mặc định nếu chưa tồn tại

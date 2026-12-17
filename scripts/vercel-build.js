@@ -114,8 +114,8 @@ if (isProductionDeployment) {
   if (process.env.SKIP_BUILD_MIGRATIONS === "1") {
     console.log("[vercel-build] SKIP_BUILD_MIGRATIONS=1: Bỏ qua prisma:migrate:deploy trên Vercel build.");
   } else {
-    runNpmWithRetry(["run", "prisma:migrate:deploy"], 2, 2000, migrationEnv, false);
-    runNpmWithRetry(["run", "prisma:seed"], 1, 1000, migrationEnv, false);
+    runNpmWithRetry(["run", "prisma:migrate:deploy"], 2, 2000, migrationEnv, true);
+    console.log("[vercel-build] Bỏ qua prisma:seed trên môi trường production để bảo vệ dữ liệu thật.");
   }
 } else {
   console.log("Skipping database migration outside a Vercel production deployment.");

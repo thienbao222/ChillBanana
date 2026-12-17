@@ -11,6 +11,7 @@ Cần cấu hình trực tiếp trên bảng điều khiển môi trường sả
 | Biến môi trường | Mục đích / Mô tả | Giá trị khuyến nghị / Ví dụ |
 | :--- | :--- | :--- |
 | `APP_ENV` | Khóa các endpoint Mock / Sandbox (`/api/payment/mock-sandbox`, `/api/payment/mock-confirm`, `/payment/mock*`). Trả về HTTP 404 khi vào production. | `production` |
+| `NEXT_PUBLIC_APP_ENV` | Chế độ hiển thị giao diện phía client (`demo` hoặc `production`). Khi không đặt `demo`, các mã đơn/cảnh báo thử nghiệm ở `/tracking` sẽ được ẩn. | `production` |
 | `DATABASE_URL` | Chuỗi kết nối bảo mật đến Neon PostgreSQL Production (có SSL / pooled connection). | `postgresql://user:password@ep-xyz.ap-southeast-1.neon.tech/chillbanana?sslmode=require` |
 | `ADMIN_INITIAL_PASSWORD` | Mật khẩu quản trị viên ban đầu để seed cơ sở dữ liệu nếu cần khởi tạo lại. Tối thiểu 8 ký tự mạnh. | `[Chuỗi ký tự ngẫu nhiên phức tạp]` |
 | `ADMIN_SESSION_SECRET` | Khóa bí mật dùng để ký và giải mã session token cookie của Admin (`admin_session`). | `[Chuỗi 64 ký tự ngẫu nhiên hex/base64]` |

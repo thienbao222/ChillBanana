@@ -92,6 +92,21 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/gui-hang-di-nhat" className="hover:text-banana-400 transition-colors">
+                  ➔ Ký gửi hàng không Việt Nam ➔ Nhật Bản
+                </Link>
+              </li>
+              <li>
+                <Link href="/dieu-khoan-dich-vu" className="hover:text-banana-400 transition-colors">
+                  ➔ Điều khoản dịch vụ &amp; Chính sách cọc
+                </Link>
+              </li>
+              <li>
+                <Link href="/chinh-sach-bao-mat" className="hover:text-banana-400 transition-colors">
+                  ➔ Chính sách bảo mật dữ liệu (CN23 / PII)
+                </Link>
+              </li>
+              <li>
                 <Link href="/admin" className="hover:text-banana-400 transition-colors">
                   ➔ Bảng Quản Trị Đơn Hàng (Admin)
                 </Link>
