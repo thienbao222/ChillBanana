@@ -6,8 +6,10 @@ import {
 } from "../types";
 import {
   calculateDepositV2,
+  calculateDepositSummary,
   calculateWarehouseVnBalance,
 } from "@/features/payments/policy";
+import { settleOrderBalance } from "@/features/payments/settlement";
 
 export class FinancialAuditAgent {
   public readonly id: AgentId = "agent:financial_audit";
@@ -20,8 +22,22 @@ export class FinancialAuditAgent {
    * - 1.000.000 - 10.000.000 đ: 70%
    * - > 10.000.000 đ: 50%
    */
-  public verifyDepositTier(orderTotalVnd: number, actualDepositAmountVnd: number) {
-    const policyResult = calculateDepositV2(orderTotalVnd);
+  public verifyDepositTier(
+    orderTotalVnd: number,
+    actualDepositAmountVnd: number,
+    baseOrderCostVnd?: number,
+    fulfillmentOrigin?: string | null,
+    weightKg?: number | null
+  ) {
+    const policyResult =
+      typeof baseOrderCostVnd === "number" && baseOrderCostVnd > 0
+        ? calculateDepositSummary({
+            baseOrderCostVnd,
+            shippingFeeVnd: Math.max(0, orderTotalVnd - baseOrderCostVnd),
+            weightKg: weightKg ?? 0,
+            fulfillmentOrigin: fulfillmentOrigin ?? "JP",
+          })
+        : calculateDepositV2(orderTotalVnd);
     const expectedDepositVnd = policyResult.depositAmountVnd;
     const diffVnd = Math.abs(actualDepositAmountVnd - expectedDepositVnd);
     const isCompliant = diffVnd <= 1000; // Cho phép sai số làm tròn 1.000 VND
@@ -66,7 +82,19 @@ export class FinancialAuditAgent {
       .reduce((sum, tx) => sum + tx.amountVnd, 0);
 
     const paidAmount = totalPaidFromTx > 0 ? totalPaidFromTx : order.depositAmountVnd;
-    const depositAudit = this.verifyDepositTier(order.totalVnd, order.depositAmountVnd);
+    const baseOrderCost =
+      (order.productPriceVnd || 0) +
+      (order.serviceFeeVnd || 0) +
+      (order.handlingFeeVnd || 0) +
+      (order.fxFeeVnd || 0) +
+      (order.taxEstimateVnd || 0);
+    const depositAudit = this.verifyDepositTier(
+      order.totalVnd,
+      order.depositAmountVnd,
+      baseOrderCost > 0 ? baseOrderCost : undefined,
+      order.fulfillmentOrigin,
+      order.weightKg
+    );
 
     const balanceCheck = calculateWarehouseVnBalance({
       totalVnd: order.totalVnd,
@@ -189,27 +217,41 @@ export class FinancialAuditAgent {
     const provider = options?.provider || "VIETQR";
     const refCode = options?.reference || `BAL-VN-${Date.now().toString().slice(-8)}`;
 
-    // Tạo bản ghi giao dịch số dư và cập nhật trạng thái đơn
-    await prisma.$transaction([
-      prisma.paymentTransaction.create({
-        data: {
-          orderId: order.id,
-          provider,
-          amountVnd: remainingToCollect,
-          status: "CONFIRMED",
-          kind: "BALANCE",
-          reference: refCode,
-          note: options?.note || `Thu số dư đợt 2 tại Kho VN được xác minh bởi ${this.name}`,
-        },
-      }),
-      prisma.order.update({
-        where: { id: order.id },
-        data: {
-          paymentStatus: "PAID_100",
-          depositAmountVnd: order.totalVnd,
-        },
-      }),
-    ]);
+    const settleRes = await settleOrderBalance({
+      order,
+      amountVnd: remainingToCollect,
+      provider,
+      reference: refCode,
+      actor: this.id,
+      trackingDescription: options?.note
+        ? `${options.note} (${remainingToCollect.toLocaleString("vi-VN")} đ)`
+        : undefined,
+    });
+
+    if (settleRes.outcome === "already_paid") {
+      return {
+        success: true,
+        agentId: this.id,
+        action: "SETTLE_WAREHOUSE_VN_BALANCE",
+        timestamp: new Date().toISOString(),
+        targetId: orderId,
+        summary: `Đơn hàng #${order.orderCode} đã thanh toán đủ 100% trước đó (PAID_100). Không cần thu thêm.`,
+      };
+    }
+
+    if (settleRes.outcome !== "confirmed") {
+      return {
+        success: false,
+        agentId: this.id,
+        action: "SETTLE_WAREHOUSE_VN_BALANCE",
+        timestamp: new Date().toISOString(),
+        targetId: orderId,
+        summary:
+          "message" in settleRes
+            ? settleRes.message
+            : `Giao dịch tất toán cho đơn #${order.orderCode} đã được ghi nhận trước đó.`,
+      };
+    }
 
     return {
       success: true,
@@ -221,7 +263,7 @@ export class FinancialAuditAgent {
       details: {
         orderId: order.id,
         collectedAmountVnd: remainingToCollect,
-        previousPaidVnd: paidBase,
+        previousPaidVnd: settleRes.alreadyPaidVnd,
         newPaymentStatus: "PAID_100",
         reference: refCode,
         canDispatchLocalDelivery: true,

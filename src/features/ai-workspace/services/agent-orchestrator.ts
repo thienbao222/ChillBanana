@@ -83,8 +83,44 @@ export class AgentOrchestrator {
   /**
    * Tổng hợp bức tranh tổng quan của AI Workspace cho Dashboard.
    */
+  public async getAgentRosterWithTelemetry(): Promise<AgentCardInfo[]> {
+    const baseRoster = this.getAgentRoster();
+    const auditCounter = (prisma.auditLog as unknown as { count?: (args: any) => Promise<number> }).count;
+    const taskCounter = (prisma.purchaseTask as unknown as { count?: (args: any) => Promise<number> }).count;
+
+    const [
+      purchasingLogs,
+      quarantineLogs,
+      auditLogs,
+      execLogs,
+      activePurchaseTasks,
+    ] = await Promise.all([
+      typeof auditCounter === "function" ? auditCounter({ where: { actor: "agent:purchasing" } }).catch(() => 0) : Promise.resolve(0),
+      typeof auditCounter === "function" ? auditCounter({ where: { actor: "agent:quarantine" } }).catch(() => 0) : Promise.resolve(0),
+      typeof auditCounter === "function" ? auditCounter({ where: { actor: "agent:financial_audit" } }).catch(() => 0) : Promise.resolve(0),
+      typeof auditCounter === "function" ? auditCounter({ where: { actor: "agent:executive_assistant" } }).catch(() => 0) : Promise.resolve(0),
+      typeof taskCounter === "function" ? taskCounter({ where: { status: { in: ["QUEUED", "APPROVED"] } } }).catch(() => 0) : Promise.resolve(0),
+    ]);
+
+    const counts: Record<string, { active?: number; completed: number }> = {
+      "agent:purchasing": { active: Number(activePurchaseTasks) || 0, completed: Number(purchasingLogs) || 0 },
+      "agent:quarantine": { completed: Number(quarantineLogs) || 0 },
+      "agent:financial_audit": { completed: Number(auditLogs) || 0 },
+      "agent:executive_assistant": { completed: Number(execLogs) || 0 },
+    };
+
+    return baseRoster.map((card) => {
+      const stats = counts[card.id];
+      return {
+        ...card,
+        activeTasksCount: stats?.active ?? card.activeTasksCount,
+        completedTasksCount: stats ? stats.completed : card.completedTasksCount,
+      };
+    });
+  }
+
   public async getWorkspaceOverview(): Promise<WorkspaceOverviewData> {
-    const agents = this.getAgentRoster();
+    const agents = await this.getAgentRosterWithTelemetry();
     const scorecard = await executiveAssistantAgent.generateOperationsScorecard();
 
     // Lấy 15 nhật ký AuditLog gần nhất có actor là AI agent hoặc tác vụ AI

@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { isDepositPaid } from "@/features/payments/policy";
 import {
   AgentId,
   JapaneseProductAnalysis,
@@ -177,8 +178,8 @@ export class PurchasingAgent {
       };
     }
 
-    // Kiểm tra tính hợp lệ cọc
-    const isDeposited = ["DEPOSITED_50", "DEPOSITED_70", "PAID_100"].includes(order.paymentStatus);
+    // Kiểm tra tính hợp lệ cọc (gồm cả DEPOSITED_50, DEPOSITED_70, DEPOSITED_100, PAID_100)
+    const isDeposited = isDepositPaid(order.paymentStatus);
     if (!isDeposited) {
       return {
         success: false,
@@ -196,12 +197,13 @@ export class PurchasingAgent {
     const jpTrackingCode = carrier === "yamato" ? `YMT-${randomSuffix}` : `SGW-${randomSuffix}`;
     const supplierOrderCode = options?.customSupplierOrderId || `JP-SUP-${Date.now().toString().slice(-8)}`;
 
-    // Cập nhật CSDL trong transaction
+    // Cập nhật CSDL trong transaction: giữ nguyên Order.status hợp lệ (PURCHASING_JP), chỉ đánh dấu PurchaseTask = PURCHASED
+    const nextOrderStatus = order.status && order.status !== "PENDING_DEPOSIT" ? order.status : "PURCHASING_JP";
     const [updatedOrder, updatedTask] = await prisma.$transaction([
       prisma.order.update({
         where: { id: order.id },
         data: {
-          status: "PURCHASED",
+          status: nextOrderStatus,
           jpDomesticTrack: jpTrackingCode,
         },
       }),
@@ -226,6 +228,19 @@ export class PurchasingAgent {
             },
           }),
     ]);
+
+    const trackingCreator = (prisma as unknown as { trackingLog?: { create?: (args: any) => Promise<unknown> } }).trackingLog?.create;
+    if (typeof trackingCreator === "function") {
+      await trackingCreator({
+        data: {
+          orderId: order.id,
+          status: nextOrderStatus,
+          title: "Đã đặt mua hàng tại Nhật",
+          description: `Đã đặt mua qua ${carrier.toUpperCase()} (Mã nhà bán: ${supplierOrderCode}, Mã vận nội địa JP: ${jpTrackingCode}). Chờ kiện hàng về kho Tokyo.`,
+          location: "Đội mua hàng Tokyo (JP)",
+        },
+      });
+    }
 
     const resultData: AutoPurchaseResult = {
       orderId: updatedOrder.id,

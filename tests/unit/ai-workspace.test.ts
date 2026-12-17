@@ -16,18 +16,27 @@ vi.mock("@/lib/prisma", () => ({
       findUnique: vi.fn(),
       findMany: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
       count: vi.fn(),
     },
     purchaseTask: {
       create: vi.fn(),
       update: vi.fn(),
+      count: vi.fn(),
     },
     paymentTransaction: {
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+      create: vi.fn(),
+    },
+    trackingLog: {
       create: vi.fn(),
     },
     auditLog: {
       findMany: vi.fn(),
       create: vi.fn(),
+      count: vi.fn(),
     },
     $transaction: vi.fn((ops) => (Array.isArray(ops) ? Promise.all(ops) : ops(prisma))),
   },
@@ -240,7 +249,13 @@ describe("R4: Agentic AI Workspace — Bộ Kiểm Thử 4 AI Agent Chuyên Trá
         paymentTransactions: [{ status: "CONFIRMED", amountVnd: 1_400_000 }],
       });
 
+      (prisma.paymentTransaction.findMany as any).mockResolvedValueOnce([
+        { status: "CONFIRMED", kind: "DEPOSIT", amountVnd: 1_400_000 },
+      ]);
+      (prisma.order.updateMany as any).mockResolvedValueOnce({ count: 1 });
       (prisma.paymentTransaction.create as any).mockResolvedValue({ id: "tx_bal_1" });
+      (prisma.trackingLog.create as any).mockResolvedValue({});
+      (prisma.order.findUniqueOrThrow as any).mockResolvedValueOnce({ id: "ord_vn_settling", paymentStatus: "PAID_100" });
       (prisma.order.update as any).mockResolvedValue({ id: "ord_vn_settling", paymentStatus: "PAID_100" });
 
       const res = await financialAuditAgent.settleWarehouseVnBalance("ord_vn_settling");
@@ -285,6 +300,7 @@ describe("R4: Agentic AI Workspace — Bộ Kiểm Thử 4 AI Agent Chuyên Trá
         .mockResolvedValueOnce(6)  // localDelivery
         .mockResolvedValueOnce(50) // completed
         .mockResolvedValueOnce(2)  // stagnant > 48h
+        .mockResolvedValueOnce(10) // depositPaid
         .mockResolvedValueOnce(3); // unpaid at warehouseVn
 
       const scorecard = await executiveAssistantAgent.generateOperationsScorecard();

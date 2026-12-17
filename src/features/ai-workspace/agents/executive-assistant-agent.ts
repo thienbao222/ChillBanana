@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { sendOrderStatusUpdateEmail } from "@/lib/mailer";
+import { DEPOSITED_PAYMENT_STATUSES } from "@/features/payments/policy";
 import {
   AgentId,
   OperationsScorecard,
@@ -29,7 +31,7 @@ export class ExecutiveAssistantAgent {
       stagnantOrders,
     ] = await Promise.all([
       prisma.order.count({ where: { status: "PENDING_DEPOSIT" } }),
-      prisma.order.count({ where: { status: "PURCHASED" } }),
+      prisma.order.count({ where: { status: "PURCHASING_JP" } }),
       prisma.order.count({ where: { status: "WAREHOUSE_JP" } }),
       prisma.order.count({ where: { status: "IN_TRANSIT_AIR" } }),
       prisma.order.count({ where: { status: "WAREHOUSE_VN" } }),
@@ -42,6 +44,14 @@ export class ExecutiveAssistantAgent {
         },
       }),
     ]);
+
+    const depositPaidRaw = await prisma.order.count({
+      where: {
+        status: { not: "CANCELLED" },
+        paymentStatus: { in: [...DEPOSITED_PAYMENT_STATUSES] },
+      },
+    });
+    const depositPaidCount = typeof depositPaidRaw === "number" ? depositPaidRaw : 0;
 
     const tokyoWarehouseLoadPercent = Math.min(100, Math.round((warehouseJp / 50) * 100));
     const vnWarehouseLoadPercent = Math.min(100, Math.round((warehouseVn / 50) * 100));
@@ -98,7 +108,7 @@ export class ExecutiveAssistantAgent {
       generatedAt: now.toISOString(),
       pipelineCounts: {
         pendingDeposit,
-        depositPaid: pendingDeposit > 0 ? Math.max(0, pendingDeposit - 2) : 0,
+        depositPaid: depositPaidCount,
         purchasingQueue: purchased,
         warehouseJp,
         inTransitAir,
@@ -127,16 +137,28 @@ export class ExecutiveAssistantAgent {
       const pendingOrders = await prisma.order.findMany({
         where: { status: "PENDING_DEPOSIT" },
         take: 20,
-        select: { id: true, orderCode: true, customerEmail: true },
+        select: { id: true, orderCode: true, customerEmail: true, customerName: true, status: true, depositAmountVnd: true },
       });
+
+      let emailsSent = 0;
+      for (const ord of pendingOrders) {
+        if (ord.customerEmail) {
+          const sent = await sendOrderStatusUpdateEmail(
+            ord,
+            "Nhắc nhở đặt cọc đơn hàng",
+            `Đơn hàng #${ord.orderCode} đang chờ xác nhận cọc ${ord.depositAmountVnd ? `${ord.depositAmountVnd.toLocaleString("vi-VN")} đ ` : ""}để tiến hành mua hàng tại Nhật Bản.`
+          ).catch(() => false);
+          if (sent) emailsSent++;
+        }
+      }
 
       return {
         success: true,
         agentId: this.id,
         action: "DISPATCH_ACTION",
         timestamp,
-        summary: `One-Click Dispatch: Đã kích hoạt gửi lời nhắc thanh toán cọc tới ${pendingOrders.length} đơn hàng.`,
-        details: { dispatchedCount: pendingOrders.length, orders: pendingOrders },
+        summary: `One-Click Dispatch: Đã kích hoạt gửi lời nhắc thanh toán cọc tới ${pendingOrders.length} đơn hàng (đã gửi email: ${emailsSent}).`,
+        details: { dispatchedCount: pendingOrders.length, emailsSent, orders: pendingOrders },
       };
     }
 
@@ -147,16 +169,29 @@ export class ExecutiveAssistantAgent {
           paymentStatus: { not: "PAID_100" },
         },
         take: 20,
-        select: { id: true, orderCode: true, totalVnd: true, depositAmountVnd: true },
+        select: { id: true, orderCode: true, customerEmail: true, customerName: true, status: true, totalVnd: true, depositAmountVnd: true },
       });
+
+      let emailsSent = 0;
+      for (const ord of vnOrders) {
+        if (ord.customerEmail) {
+          const remaining = Math.max(0, (ord.totalVnd || 0) - (ord.depositAmountVnd || 0));
+          const sent = await sendOrderStatusUpdateEmail(
+            ord,
+            "Thông báo tất toán số dư đợt 2 tại Kho VN",
+            `Đơn hàng #${ord.orderCode} đã về kho Việt Nam, số dư còn lại ${remaining.toLocaleString("vi-VN")} đ. Vui lòng tất toán 100% để xuất giao nội địa.`
+          ).catch(() => false);
+          if (sent) emailsSent++;
+        }
+      }
 
       return {
         success: true,
         agentId: this.id,
         action: "DISPATCH_ACTION",
         timestamp,
-        summary: `One-Click Dispatch: Đã tạo link và thông báo thu số dư đợt 2 cho ${vnOrders.length} đơn tại Kho VN.`,
-        details: { dispatchedCount: vnOrders.length, orders: vnOrders },
+        summary: `One-Click Dispatch: Đã tạo link và thông báo thu số dư đợt 2 cho ${vnOrders.length} đơn tại Kho VN (đã gửi email: ${emailsSent}).`,
+        details: { dispatchedCount: vnOrders.length, emailsSent, orders: vnOrders },
       };
     }
 
