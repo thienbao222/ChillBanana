@@ -1,40 +1,50 @@
-# Kế Hoạch Hoàn Thiện Toàn Diện Dự Án (Project Completion Plan)
+# Kế Hoạch Thực Thi Chế Độ B — Hoàn Thiện Nền Tảng ChillBanana
 
-- **Mã kế hoạch:** PLAN-CB-2026-COMPLETION
-- **Mục tiêu:** Khép kín 100% vòng đời mua hộ và chuẩn bị mở bán thương mại thực tế
-- **Trạng thái:** Chờ phê duyệt (Pending Approval)
+MODE: B (approved)
 
----
-
-## 1. Bốn Điểm Nghẽn Cốt Lõi Cần Giải Quyết
-
-1. **Khép kín luồng thu số dư đợt 2 tại Kho VN (`WAREHOUSE_VN`):**
-   - Hiện tại: Đơn hàng cọc 50%/70% khi về kho VN bị chặn không cho sang `LOCAL_DELIVERY` vì chưa `PAID_100`. Cả giao diện và admin đều chưa có chức năng thanh toán/ghi nhận số dư đợt 2 (tiền hàng còn lại + cước bay).
-   - Giải pháp: Xây dựng UI thanh toán số dư trên `/tracking`, mở rộng API admin `/api/admin/orders/[id]/payments` chấp nhận giao dịch loại `BALANCE` để chuyển đơn thành `PAID_100`.
-
-2. **Hệ thống email thông báo tự động theo 5 mốc sự kiện:**
-   - Bổ sung 5 template email tự động: Duyệt báo giá ngoài catalog, Mua hàng thành công tại Nhật, Nhập kho Tokyo, Hàng về kho VN kèm link tất toán đợt 2, và Bàn giao giao hàng nội địa kèm mã vận đơn.
-
-3. **Webhook đối soát biến động số dư VietQR tự động:**
-   - Xây dựng endpoint webhook `/api/payment/webhook/bank-transfer` an toàn với `WEBHOOK_SECRET`, tự động đối soát mã đơn hàng và chốt tiền cọc / tất toán số dư trong 3 giây.
-
-4. **Quản lý giao hàng chặng cuối & SEO/Pháp lý:**
-   - Tích hợp chọn hãng vận chuyển nội địa (GHTK, GHN, ViettelPost) và sinh link tra cứu trực tiếp.
-   - Bổ sung `sitemap.ts`, `robots.ts`, và trang điều khoản dịch vụ mua hộ `/dieu-khoan-dich-vu`.
+- **Nhánh:** `agent/complete-workflow-v4` (tách từ `main` @ `38df46b`)
+- **Mục tiêu:** Đưa cả 2 luồng vận hành (**Mua hộ JP → VN** và **Ký gửi/Vận chuyển VN → JP**) cùng hệ thống kế toán, AI Workspace, giao diện Admin & Khách hàng về trạng thái hoàn chỉnh kỹ thuật cho cả 2 chế độ `APP_ENV=demo` (đồ án/kỷ niệm) và `APP_ENV=production` (sẵn sàng mở bán mềm với VietQR + webhook ngân hàng).
+- **Quy tắc kinh doanh đã chốt với chủ sở hữu:**
+  - Đơn `< 1.000.000 đ` (mức 100%):
+    - Nếu `weightKg > 0` (`shippingFeeVnd > 0`) ngay lúc tạo đơn: thu đủ 100% `totalVnd` (gồm hàng + phí + cước bay) và đánh dấu `PAID_100`.
+    - Nếu `weightKg === 0` (chưa cân lúc tạo đơn): thu phần `baseOrderCostVnd` trước và giữ trạng thái thanh toán dưới `PAID_100` (chỉ lên `PAID_100` khi cân tại kho Tokyo/VN và tất toán phần cước bay còn lại trước khi giao nội địa `LOCAL_DELIVERY`).
 
 ---
 
-## 2. Lộ Trình Triển Khai 4 Gói Việc (Work Packages)
+## Lộ Trình 7 Lát Mỏng
 
-- **Gói 1 (WP1):** Luồng thu tiền đợt 2 tại kho VN & giải phóng giao hàng nội địa.
-- **Gói 2 (WP2):** Hệ thống email thông báo 5 mốc vòng đời đơn hàng.
-- **Gói 3 (WP3):** Webhook đối soát chuyển khoản ngân hàng VietQR tự động.
-- **Gói 4 (WP4):** Quản lý giao hàng nội địa chặng cuối, Sitemap, Robots & Điều khoản dịch vụ.
-
----
-
-## 3. Tiêu Chí Nghiệm Thu Kỹ Thuật
-- Typecheck (`tsc --noEmit`): 0 errors.
-- Lint (`next lint`): 0 errors.
-- Unit tests: 100% pass (dự kiến nâng lên 470+ tests).
-- Production build: `next build` hoàn tất sạch sẽ.
+1. **Lát 0 — Chụp nền & chuẩn bị (Pha 0):**
+   - Tạo nhánh `agent/complete-workflow-v4`, chạy baseline unit/integration/eval/build, cập nhật `docs/audit/00-baseline.md`, `tasks/plan.md`, `tasks/todo.md`.
+2. **Lát 1 — Trung tâm thanh toán thống nhất (`src/features/payments/settlement.ts`):**
+   - Gom 5 đường tất toán trùng lặp về 1 engine duy nhất (`settleOrderDeposit`, `settleOrderBalance`, `recordOrderRefund`) qua transaction nguyên tử + `AuditLog` + `TrackingLog` động theo % cọc thực tế (`50%`/`70%`/`100%`).
+   - Sửa luật cọc 100% cho đơn `< 1.000.000 đ` (có cân vs chưa cân) đồng bộ giữa API và Cart/Calculator/Tracking.
+   - Bổ sung ghi nhận `PaymentTransaction(kind: "REFUND")` / `REVERSAL` khi hủy đơn hoàn tiền.
+   - Chặn `vnpay-return` (front-channel) không tự xác nhận tiền vào DB; chỉ `vnpay-ipn` mới ghi nhận giao dịch.
+3. **Lát 2 — Webhook ngân hàng tự động (VietQR) & siết RBAC toàn diện:**
+   - Tạo `POST /api/payment/webhook/bank-transfer` xác thực `WEBHOOK_SECRET`, khớp mã `CB-...` (cọc) hoặc `CB-... TT` (tất toán `WAREHOUSE_VN`), chống trùng lặp theo `transactionId`, kiểm tra số tiền hợp lệ.
+   - Khai báo `WEBHOOK_SECRET` trong `.env.example` và `tasks/needs-human.md`.
+   - Bổ sung `roles` tường minh cho `requireAdmin` ở `/api/vn-jp-shipments` và `/api/orders/[id]`.
+4. **Lát 3 — Thống nhất duyệt báo giá & sửa công thức Kế toán / Báo cáo:**
+   - Tạo `src/features/orders/quote-verification.ts` để `PATCH /api/orders/[id]` và `POST /api/admin/orders/[id]/verify-quote` dùng chung một quy trình nguyên tử (tính lại tổng & mức cọc phân tầng, đánh dấu `quoteVerified*`, bật `reservationExpiresAt`, ghi `AuditLog`, gửi email).
+   - Đồng bộ cập nhật mức cọc khi chỉnh cân nặng tại kho Tokyo vượt dung sai.
+   - Sửa `src/features/finance/period-close.ts` (`GMV = sum(productPriceVnd)`, `grossProfit = totalVnd - totalCost`) và sửa `DELIVERED_JP` trong `src/app/api/admin/reports/route.ts`.
+   - Cập nhật test kế toán (`operations-and-period-close.test.ts` — thay thế assertion lợi nhuận âm cũ bằng hành vi đúng và ghi rõ trong báo cáo nghiệm thu).
+5. **Lát 4 — Tái cấu trúc lõi AI Agent Workspace:**
+   - Sửa `purchasing-agent.ts` (giữ `Order.status = "PURCHASING_JP"`, cập nhật `PurchaseTask` sang `PURCHASED`, tạo `TrackingLog` và `OrderCostLine` nếu có).
+   - Sửa `financial-audit-agent.ts` (gọi `settleOrderBalance` từ `settlement.ts`, tính cọc đúng theo `baseOrderCostVnd` / luật mới).
+   - Sửa `executive-assistant-agent.ts` & `agent-orchestrator.ts` (bỏ status `"PURCHASED"` sai và bỏ số giả lập; đọc dữ liệu thật từ DB và gửi/ghi log nhắc cọc thật).
+6. **Lát 5 — Hoàn thiện nối UI ↔ API cho Cổng Quản Trị (`/admin`):**
+   - `OrderManagementTab.tsx`: nút "Ghi nhận tất toán (VietQR)" ở cột `WAREHOUSE_VN` và bảng đơn hàng, hàng đợi duyệt giá 4h (`/api/admin/orders/quote-queue`), modal Sổ chi phí & Lợi nhuận gộp (`/api/admin/orders/[id]/costs`), sửa wording `"cọc 50%"` cũ.
+   - `AdminPurchaseTasksTab.tsx`: bổ sung `actualPriceJpy`, `fxRate`, `receiptUrl` để hạch toán `GOODS_JPY`.
+   - `ReportsTab.tsx`: hiển thị KPI tài chính V2, nút Export CSV (`/api/admin/reports/export`), panel Chốt kỳ kế toán (`/api/admin/finance/close-period`).
+7. **Lát 6 — Hoàn thiện UI Khách hàng, Thanh toán VN→JP & 3 Chốt Chặn Go-Live:**
+   - `tracking/page.tsx`: hiển thị phí bậc thang động thay vì `"4%"`, link tra cứu vận đơn trực tiếp các hãng (GHN/GHTK/ViettelPost/Yamato/Sagawa), khối thanh toán VietQR cho đơn ký gửi `VnJpShipment` ở bước `WAREHOUSE_VN_INSPECTED`, ẩn nhãn mô phỏng khi `APP_ENV !== "demo"`.
+   - Tạo `src/app/dieu-khoan-dich-vu/page.tsx`, `src/app/sitemap.ts`, `src/app/robots.ts` và gắn liên kết ở footer.
+   - 3 chốt chặn Go-Live:
+     1. Khóa `prisma/seed.js` trên `production`, bỏ `prisma:seed` khi `APP_ENV=production` trong `scripts/vercel-build.js`, chuyển `prisma:migrate:deploy` thành `fatal=true`.
+     2. Chặn chữ `"Không chuyển khoản thật"` trong `src/lib/mailer.ts` & UI trừ khi `APP_ENV=demo`.
+     3. Khóa `allowDemoFallback` trong `src/features/pricing/exchange-rate.ts` chỉ bật khi `APP_ENV=demo`.
+8. **Lát 7 — Nghiệm thu cuối & Cập nhật tài liệu (Pha 4):**
+   - Bổ sung bảng mới vào `tests/helpers/db.ts`.
+   - Chạy lại toàn bộ `validate`, `tsc`, `lint`, `unit`, `integration`, `eval`, `build`, `playwright e2e`.
+   - Cập nhật `tasks/todo.md`, `docs/STATUS.md`, `docs/audit/04-final.md` (liệt kê rõ mọi test đã thay thế và lý do), và `CHANGELOG.md`.
