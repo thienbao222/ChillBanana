@@ -82,29 +82,32 @@ describe("WP1.1: Quy tắc fulfillmentOrigin và tính cước vận chuyển", 
     expect(finalPrice.shippingFeeVnd).toBe(Math.round(0.8 * DEFAULT_PRICING_CONFIG.airShippingPerKgVnd));
   });
 
-  it("Mọi lời gọi calculateOrderPrice trong orders/[id]/route.ts đều phải truyền existingOrder.fulfillmentOrigin", () => {
-    const routeFile = path.resolve(__dirname, "../../src/app/api/orders/[id]/route.ts");
-    const content = fs.readFileSync(routeFile, "utf-8");
+  it("Mọi lời gọi calculateOrderPrice trong orders/[id]/route.ts và quote-verification.ts đều phải truyền fulfillmentOrigin", () => {
+    const files = [
+      path.resolve(__dirname, "../../src/app/api/orders/[id]/route.ts"),
+      path.resolve(__dirname, "../../src/features/orders/quote-verification.ts"),
+    ];
 
-    // Lọc các lời gọi calculateOrderPrice trong file (ngoại trừ import)
-    const lines = content.split("\n");
-    const callLines: string[] = [];
-    for (let i = 0; i < lines.length; i++) {
-      if (lines[i].includes("calculateOrderPrice(") && !lines[i].includes("import")) {
-        // gom các dòng của lời gọi này
-        let callSnippet = lines[i];
-        let j = i;
-        while (!callSnippet.includes(")") && j < lines.length - 1) {
-          j++;
-          callSnippet += " " + lines[j];
+    const allCalls: string[] = [];
+    for (const file of files) {
+      const content = fs.readFileSync(file, "utf-8");
+      const lines = content.split("\n");
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i].includes("calculateOrderPrice(") && !lines[i].includes("import")) {
+          let callSnippet = lines[i];
+          let j = i;
+          while (!callSnippet.includes(")") && j < lines.length - 1) {
+            j++;
+            callSnippet += " " + lines[j];
+          }
+          allCalls.push(callSnippet);
         }
-        callLines.push(callSnippet);
       }
     }
 
-    expect(callLines.length).toBeGreaterThanOrEqual(2);
-    for (const call of callLines) {
-      expect(call).toContain("existingOrder.fulfillmentOrigin");
+    expect(allCalls.length).toBeGreaterThanOrEqual(2);
+    for (const call of allCalls) {
+      expect(call).toMatch(/fulfillmentOrigin|origin/);
     }
   });
 

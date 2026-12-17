@@ -93,13 +93,14 @@ describe("WP7.2 — Vận Hành, Đóng Sổ Tài Chính & Giám Sát Sức Kh�
 
       expect(result.period).toBe("2026-10");
       expect(result.ordersCount).toBe(2);
-      expect(result.totalGmvVnd).toBe(3_000_000);
+      // GMV = tổng giá trị hàng hóa (800k + 1.700k = 2.500.000 đ), không cộng phí/cước
+      expect(result.totalGmvVnd).toBe(2_500_000);
       // Doanh thu dịch vụ = (50k + 150k) + (100k + 200k) = 500k
       expect(result.totalRevenueVnd).toBe(500_000);
       // Chi phí thực = (800k + 120k) + (1600k + 180k) = 2.700.000 đ
       expect(result.totalCostVnd).toBe(2_700_000);
-      // Lãi gộp = 500k - 2.700k = -2.200.000 đ
-      expect(result.grossProfitVnd).toBe(-2_200_000);
+      // Lãi gộp = tổng giá trị thu (3.000.000 đ) - chi phí thực (2.700.000 đ) = +300.000 đ
+      expect(result.grossProfitVnd).toBe(300_000);
     });
 
     it("chặn việc đóng sổ trùng lặp lần 2 cho cùng 1 kỳ đã chốt", async () => {

@@ -166,7 +166,9 @@ describe("PATCH /api/orders/[id]: phân quyền và quy trình", () => {
     expect(after.serviceFeeVnd).toBe(102_000); // 6% của 1.700.000 = 102.000 đ (> 80.000 đ)
     expect(after.shippingFeeVnd).toBe(92_500);
     expect(after.totalVnd).toBe(1_894_500);
-    expect(after.depositAmountVnd).toBe(901_000);
+    // Theo chính sách cọc 3 bậc (1tr - 10tr), mức cọc tối thiểu là 70% của (1.700.000 + 102.000) = 1.261.400 đ
+    expect(after.depositPercent).toBe(70);
+    expect(after.depositAmountVnd).toBe(1_261_400);
 
     const audit = await prisma.auditLog.findFirst({ where: { action: "ORDER_PRICE_APPROVED", entityId: o.orderCode } });
     expect(audit?.actor).toBe("admin");

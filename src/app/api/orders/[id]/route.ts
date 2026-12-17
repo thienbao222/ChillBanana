@@ -14,6 +14,7 @@ import { isVerifiedAdmin, requireAdmin } from "@/lib/admin-guard";
 import { isNextOrderStatus, getPreviousOrderStatus, ORDER_STATUS_LABELS_VI } from "@/features/orders/policy";
 import { getDepositAmount, checkWeightTolerance, isDepositPaid, resolveDepositPaymentStatus } from "@/features/payments/policy";
 import { recordOrderRefund } from "@/features/payments/settlement";
+import { computeVerifiedQuoteFields } from "@/features/orders/quote-verification";
 import { writeAuditLog } from "@/lib/audit";
 import { calculateOrderPrice } from "@/features/pricing/calculator";
 import { getCurrentPricingConfig } from "@/features/pricing/config";
@@ -656,33 +657,26 @@ export async function PATCH(
         if (!Number.isSafeInteger(finalPriceJpy) || finalPriceJpy < 100 || finalPriceJpy > 10_000_000 || !Number.isFinite(finalWeightKg) || finalWeightKg < 0 || finalWeightKg > 1000) {
           return NextResponse.json({ error: "Để duyệt giá, vui lòng nhập giá JPY hợp lệ (tối đa 10,000,000 ¥) và cân nặng từ 0 đến 1000 kg." }, { status: 400 });
         }
-        const pricingConfig = await getCurrentPricingConfig();
-        const finalPrice = calculateOrderPrice(
-          finalPriceJpy,
-          finalWeightKg,
-          existingOrder.exchangeRate,
-          existingOrder.isGroupBuy,
-          pricingConfig.values,
-          existingOrder.fulfillmentOrigin
-        );
-        const { productPriceVnd: finalProductPriceVnd, serviceFeeVnd: finalServiceFeeVnd, shippingFeeVnd: finalShippingFeeVnd, totalVnd: finalTotalVnd } = finalPrice;
-        updateData.priceJpy = finalPriceJpy;
-        updateData.weightKg = finalWeightKg;
-        updateData.productPriceVnd = finalProductPriceVnd;
-        updateData.serviceFeeVnd = finalServiceFeeVnd;
-        updateData.handlingFeeVnd = finalPrice.handlingFeeVnd;
-        updateData.fxFeeVnd = finalPrice.fxFeeVnd;
-        updateData.shippingFeeVnd = finalShippingFeeVnd;
-        updateData.taxEstimateVnd = finalPrice.taxEstimateVnd;
-        updateData.totalVnd = finalTotalVnd;
-        updateData.pricingConfigVersion = pricingConfig.version || null;
-        updateData.depositAmountVnd = getDepositAmount(
-          finalProductPriceVnd + finalServiceFeeVnd,
-          existingOrder.depositPercent === 100 ? 100 : existingOrder.depositPercent === 70 ? 70 : 50
-        );
-        if (existingOrder.orderItems.some((item) => item.itemType === "CATALOG" && item.productId)) {
-          // Start the customer payment hold only once a mixed catalog/quote order is payable.
-          updateData.reservationExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
+        const computed = await computeVerifiedQuoteFields({
+          order: existingOrder,
+          priceJpy: finalPriceJpy,
+          weightKg: finalWeightKg,
+        });
+        updateData.priceJpy = computed.priceJpy;
+        updateData.weightKg = computed.weightKg;
+        updateData.productPriceVnd = computed.productPriceVnd;
+        updateData.serviceFeeVnd = computed.serviceFeeVnd;
+        updateData.handlingFeeVnd = computed.handlingFeeVnd;
+        updateData.fxFeeVnd = computed.fxFeeVnd;
+        updateData.shippingFeeVnd = computed.shippingFeeVnd;
+        updateData.taxEstimateVnd = computed.taxEstimateVnd;
+        updateData.totalVnd = computed.totalVnd;
+        updateData.belowMargin = computed.belowMargin;
+        updateData.pricingConfigVersion = computed.pricingConfigVersion;
+        updateData.depositPercent = computed.depositPercent;
+        updateData.depositAmountVnd = computed.depositAmountVnd;
+        if (computed.reservationExpiresAt !== undefined) {
+          updateData.reservationExpiresAt = computed.reservationExpiresAt;
           updateData.quoteHoldExpiresAt = null;
         }
       } else {
@@ -794,6 +788,16 @@ export async function PATCH(
             data: scalarData,
           });
           if (claimed.count !== 1) throw new Error("ORDER_UPDATE_CONFLICT");
+
+          if (priceWasJustApproved) {
+            await tx.orderItem.updateMany({
+              where: { orderId: existingOrder.id },
+              data: {
+                quoteVerifiedAt: new Date(),
+                quoteVerifiedBy: getAdminUsernameFromRequest(req) ?? "admin",
+              },
+            });
+          }
 
           if (updateData.trackingLogs?.create) {
             await tx.trackingLog.create({

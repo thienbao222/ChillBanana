@@ -205,8 +205,8 @@ export async function GET(req: NextRequest) {
     const vnJpNonCancelled = vnJpShipments.filter((s) => s.status !== "CANCELLED");
     const vnJpSummary = {
       totalShipments: vnJpShipments.length,
-      activeShipments: vnJpNonCancelled.filter((s) => s.status !== "DELIVERED").length,
-      completedShipments: vnJpShipments.filter((s) => s.status === "DELIVERED").length,
+      activeShipments: vnJpNonCancelled.filter((s) => s.status !== "DELIVERED_JP").length,
+      completedShipments: vnJpShipments.filter((s) => s.status === "DELIVERED_JP").length,
       totalShippingFeeVnd: vnJpNonCancelled.reduce((acc, s) => acc + (s.totalShippingFeeVnd || 0), 0),
       totalChargeableWeightKg: vnJpNonCancelled.reduce((acc, s) => acc + (s.chargeableWeightKg || 0), 0),
     };

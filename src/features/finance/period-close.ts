@@ -73,16 +73,32 @@ export async function closePeriod(
   let totalGmv = 0;
   let totalRevenue = 0;
   let totalCost = 0;
+  let totalCollectible = 0;
 
   for (const order of orders) {
-    totalGmv += order.totalVnd;
-    totalRevenue += (order.serviceFeeVnd || 0) + (order.shippingFeeVnd || 0) + (order.handlingFeeVnd || 0) + (order.fxFeeVnd || 0);
+    const feeRevenue =
+      (order.serviceFeeVnd || 0) +
+      (order.shippingFeeVnd || 0) +
+      (order.handlingFeeVnd || 0) +
+      (order.fxFeeVnd || 0);
+    const productValue =
+      typeof (order as { productPriceVnd?: number }).productPriceVnd === "number" &&
+      (order as { productPriceVnd?: number }).productPriceVnd! >= 0
+        ? (order as { productPriceVnd?: number }).productPriceVnd!
+        : Math.max(0, (order.totalVnd || 0) - feeRevenue);
 
-    const orderCost = order.costLines.reduce((sum, c) => sum + c.amountVnd, 0);
+    totalGmv += productValue;
+    totalRevenue += feeRevenue;
+    totalCollectible += order.totalVnd || 0;
+
+    const orderCost = order.costLines
+      .filter((c: { voidedAt?: Date | null; isVoided?: boolean }) => !c.voidedAt && !c.isVoided)
+      .reduce((sum, c) => sum + c.amountVnd, 0);
     totalCost += orderCost;
   }
 
-  const grossProfit = totalRevenue - totalCost;
+  // Lợi nhuận gộp = Tổng thu khách (totalVnd = hàng + phí + ship) - Tổng chi phí thực tế (hàng gốc JPY + ship hãng + chi khác)
+  const grossProfit = totalCollectible - totalCost;
 
   const record = await prisma.periodClose.create({
     data: {
