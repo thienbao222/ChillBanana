@@ -4,6 +4,22 @@ Tài liệu này theo dõi toàn bộ các thay đổi qua từng gói công vi�
 
 ---
 
+## [v4.0-complete-workflow] - 17/12/2026: Mode B Hoàn Thiện Luồng Nghiệp Vụ & Go-Live Readiness
+
+- **Ngày thực hiện:** 17/12/2026
+- **Nhánh:** `agent/complete-workflow-v4`
+- **Thay đổi chính theo 7 lát mỏng:**
+  - **Lát 1 — Payment Settlement Engine (`4ca731e`):** Tạo [src/features/payments/settlement.ts](file:///d:/BAITAP/ChillBanana-main/src/features/payments/settlement.ts) hợp nhất toàn bộ thanh toán cọc/tất toán/hoàn tiền (`REFUND`); phân biệt đơn `< 1.000.000 đ` có cân (`PAID_100`) vs chưa cân (`DEPOSITED_100`); khóa `vnpay-return` ở chế độ chỉ đọc.
+  - **Lát 2 — Bank Webhook & Strict RBAC (`a5676cd`):** Thêm `POST /api/payment/webhook/bank-transfer` tự động đối soát `CB-...`, `CB-... TT`, `VNJP-...` bằng `WEBHOOK_SECRET`; siết `requireAdmin` + `roles` tường minh trên `/api/orders/[id]`, `/api/vn-jp-shipments/*`, `/api/products`, `/api/news`, `/api/analytics/chats`, `/api/ai/vn-jp-inspect`.
+  - **Lát 3 — Quote Verification & Accounting (`807e6ed`):** Tạo [src/features/orders/quote-verification.ts](file:///d:/BAITAP/ChillBanana-main/src/features/orders/quote-verification.ts), đồng bộ cọc khi chỉnh cân nặng tại kho Tokyo, sửa công thức `period-close.ts` và báo cáo `DELIVERED_JP`.
+  - **Lát 4 — AI Workspace Real Telemetry (`8927de2`):** Sửa 3 agent và orchestrator dùng trạng thái `PURCHASING_JP` hợp lệ, ủy quyền `settleOrderBalance` và truy vấn số liệu DB thật.
+  - **Lát 5 — Admin UI↔API Wiring (`8fb33f4`):** Thêm `OrderCostsModal`, `QuoteQueueModal`, tất toán VietQR trên `OrderManagementTab`, input hạch toán mua hàng thực tế ở `AdminPurchaseTasksTab`, KPI V2 + CSV + đóng sổ ở `ReportsTab`.
+  - **Lát 6 — Tracking Polish, Legal/SEO & Go-Live Guards (`2a342a1`):** Cập nhật `/tracking` (bỏ `"4%"`, link trực tiếp hãng vận chuyển, VietQR thanh toán cước VN→JP, ẩn mẫu demo khi `NEXT_PUBLIC_APP_ENV !== "demo"`), thêm `/dieu-khoan-dich-vu`, `/sitemap.xml`, `/robots.txt`, khóa `seed.js`/`vercel-build.js`/email demo/tỷ giá fallback trên production.
+  - **Lát 7 — Nghiệm thu cuối:** Cập nhật [tests/helpers/db.ts](file:///d:/BAITAP/ChillBanana-main/tests/helpers/db.ts) và ban hành [docs/audit/04-final.md](file:///d:/BAITAP/ChillBanana-main/docs/audit/04-final.md).
+- **Kiểm định cuối:** Unit **73/73 files (551/551 tests)**, Integration **21/21 files (207/207 tests)**, `tsc --noEmit` 0 lỗi, `next lint` 0 lỗi, AI Eval pass, `next build` 22/22 trang tĩnh, E2E `journey.spec.ts` 8/8 + `smoke` API 1/1 pass (9 UI browser smoke chờ `npx playwright install`).
+
+---
+
 ## [WP8.0] - 19/11/2026: Tái Cấu Trúc Toàn Diện, Nâng Cấp Agentic AI Workspace & Nghiệm Thu Victory
 
 - **Ngày thực hiện:** 19/11/2026

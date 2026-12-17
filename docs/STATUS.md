@@ -1,8 +1,8 @@
 # Trạng thái dự án và tiến độ nâng cấp
 
-Cập nhật: 04/11/2026 · **ĐÃ HOÀN TẤT TOÀN DIỆN 8 GIAI ĐOẠN / 21 WORK PACKAGES (WP0.1 ➔ WP7.2) THEO LỘ TRÌNH PHÁT TRIỂN BẢN 3**. Toàn bộ 58 test files, 399 unit tests đạt 100%, typecheck clean 0 errors, build production `next build` hoàn tất sạch sẽ.
+Cập nhật: 17/12/2026 · **ĐÃ HOÀN TẤT MODE B v4 (`agent/complete-workflow-v4`) SAU BẢN 3 / WP8.0**: Hợp nhất Payment Settlement Engine, Webhook VietQR tự động, Unified Quote Verification, AI Workspace thật, Admin Portal Wiring, Customer Tracking + VN→JP VietQR và 3 Chốt Chặn Go-Live. Unit tests **73/73 files (551/551)**, Integration tests **21/21 files (207/207)** trên PostgreSQL localhost, AI Eval pass, TypeScript/Lint 0 lỗi, Production Build **22/22 trang tĩnh**.
 
-Báo cáo nghiệm thu chi tiết: Xem tại [docs/FINAL_REPORT.md](file:///d:/BAITAP/ChillBanana-main/docs/FINAL_REPORT.md).
+Báo cáo nghiệm thu mới nhất: [docs/audit/04-final.md](file:///d:/BAITAP/ChillBanana-main/docs/audit/04-final.md).
 
 Chú thích: ✅ xong và đã kiểm chứng · 🟡 đã làm nhưng chưa kiểm chứng đầy đủ · ⏳ cần bạn thực hiện · ⬜ chưa làm
 
@@ -163,4 +163,18 @@ Lưu ý khi đọc kết quả:
 5. **Module Hệ thống Hạn mức Quota & AI Routing:**
    - Mã nguồn: `src/features/ai/customer/assistant.ts`, `support-tools.ts`, `intent-router.ts`, `ApiKeyPool`.
    - Trạng thái: Đã có bộ định tuyến intent, tìm kiếm catalog fallback và xử lý chuyển đổi model khi gặp HTTP 429/503.
+
+---
+
+## 9. Nghiệm thu Mode B — Hoàn Thiện Luồng Nghiệp Vụ & Go-Live Readiness (17/12/2026)
+
+| Hạng mục | Trạng thái | Bằng chứng / ghi chú |
+| --- | --- | --- |
+| Hợp nhất Payment Settlement & luật `<1M` | ✅ | `src/features/payments/settlement.ts`; hỗ trợ `DEPOSITED_100`, `PAID_100`, hoàn tiền `REFUND`/`REVERSAL`, khóa `vnpay-return` chỉ đọc (`4ca731e`). |
+| Webhook ngân hàng VietQR & RBAC | ✅ | `POST /api/payment/webhook/bank-transfer` (`WEBHOOK_SECRET`, `CB-...`, `CB-... TT`, `VNJP-...`); siết `roles` cho toàn bộ admin/product/shipment/analytics routes (`a5676cd`). |
+| Duyệt báo giá thống nhất & Kế toán | ✅ | `src/features/orders/quote-verification.ts`; sửa `period-close.ts` (GMV, grossProfit) & `reports/route.ts` (`DELIVERED_JP`) (`807e6ed`). |
+| AI Agent Workspace nối dữ liệu thật | ✅ | Sửa Purchasing, Financial Audit, Executive Assistant & Orchestrator (`8927de2`). |
+| Admin Portal UI↔API Wiring | ✅ | Bổ sung `OrderCostsModal`, `QuoteQueueModal`, modal tất toán VietQR, nhập giá thực tế `PurchaseTask`, báo cáo V2 + CSV + đóng sổ (`8fb33f4`). |
+| Customer Tracking, SEO/Legal & 3 Go-Live Guards | ✅ | Bỏ hardcode `4%`, link hãng vận chuyển trực tiếp, VietQR VN→JP, `/dieu-khoan-dich-vu`, `sitemap.ts`, `robots.ts`, khóa seed/email demo/tỷ giá fallback (`2a342a1`). |
+| Kiểm định tổng thể cuối | 🟡 | `tsc`, `next lint`, `eval:customer-support`, unit **73/73 (551)**, integration **21/21 (207)**, `next build` (**22/22 trang**), E2E `journey.spec.ts` **8/8** + `smoke` API **1/1** đạt; 9 browser UI tests trong `smoke.spec.ts` chờ `npx playwright install` trên máy dev. |
 

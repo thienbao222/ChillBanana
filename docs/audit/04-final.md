@@ -1,87 +1,78 @@
-# Báo Cáo Nghiệm Thu Hoàn Tất Toàn Diện Dự Án ChillBanana (Final Acceptance Report)
+# Báo Cáo Nghiệm Thu Hoàn Tất Toàn Diện — Mode B Complete Workflow v4
 
-- **Dự án:** ChillBanana — Nền tảng Mua Hộ Hàng Nhật Tích Hợp Agentic AI Workspace
-- **Nhánh thực hiện:** `agent/re-architect-foundation`
-- **Mốc nghiệm thu:** Pha 4 Hoàn Tất Toàn Diện (Phase 4 Final Acceptance & Victory Confirmed)
-- **Ngày hoàn tất:** 19/11/2026
-- **Môi trường thẩm định:** Windows PowerShell, Node.js v26.13.0, Next.js 15.5.27, Vitest v3.2.7, Prisma v5.22.0, PostgreSQL Localhost
+- **Dự án:** ChillBanana — Nền tảng Mua Hộ Hàng Nhật (JP → VN) & Vận Chuyển Chiều Ngược (VN → JP)
+- **Nhánh thực hiện:** `agent/complete-workflow-v4` (tách từ `main` @ `38df46b`)
+- **Chế độ thực thi:** Mode B — Phương án 2 (Tái cấu trúc theo mô-đun & viết lại chọn lọc theo 7 lát mỏng)
+- **Ngày nghiệm thu:** 17/12/2026
+- **Database kiểm thử:** PostgreSQL cục bộ `localhost:5432/chillbanana_test`
 
 ---
 
-## 1. Bảng Tổng Hợp Kiểm Thử & Nghiệm Thu Kỹ Thuật
+## 1. Kết Quả Kiểm Định Cuối Cùng (Chạy Sau Chỉnh Sửa Code Cuối)
 
-Toàn bộ các tiêu chí kiểm thử đã được chạy độc lập trên máy cục bộ và được đơn vị kiểm toán độc lập thẩm định:
+Mọi lệnh dưới đây được thực thi trực tiếp sau commit `2a342a1` và cập nhật [tests/helpers/db.ts](file:///d:/BAITAP/ChillBanana-main/tests/helpers/db.ts):
 
-| Tiêu chuẩn kỹ thuật | Lệnh thực thi thực tế | Kết quả kiểm chứng | Đánh giá |
+| Hạng mục kiểm tra | Lệnh thực thi | Kết quả quan sát thực tế | Đánh giá |
 | :--- | :--- | :--- | :---: |
-| **TypeScript Strict** | `node ./node_modules/typescript/bin/tsc --noEmit` | **0 lỗi** (Exit code 0) | ✅ Đạt 100% |
-| **Next.js Linter** | `node ./node_modules/next/dist/bin/next lint` | **0 lỗi chặn build** (Exit code 0) | ✅ Đạt 100% |
-| **Vitest Unit Tests** | `node ./node_modules/vitest/vitest.mjs run` | **64/64 files, 488/488 tests passed** (8.76s) | ✅ Đạt 100% |
-| **PostgreSQL Integration Tests** | `$env:ALLOW_TEST_DB_RESET="1"; node ./node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts` | **17/17 files, 196/196 tests passed** (91.55s) | ✅ Đạt 100% |
-| **Production Build** | `$env:NEXT_CPU_COUNT="1"; node ./node_modules/prisma/build/index.js generate; node ./node_modules/next/dist/bin/next build` | **Biên dịch tối ưu thành công 19/19 trang tĩnh**, toàn bộ dynamic routes sẵn sàng (Exit code 0) | ✅ Đạt 100% |
+| **Prisma Validate** | `node ./node_modules/prisma/build/index.js validate` | Schema `prisma\schema.prisma` hợp lệ (`Exit code 0`) | ✅ Đạt |
+| **TypeScript Strict** | `node ./node_modules/typescript/bin/tsc --noEmit` | **0 lỗi** (`Exit code 0`) | ✅ Đạt |
+| **Next.js Lint** | `node ./node_modules/next/dist/bin/next lint` | **0 lỗi** (`Exit code 0`, còn cảnh báo `any`/unused/image pre-existing trong mã cũ) | ✅ Đạt |
+| **AI Support Evals** | `npm.cmd run eval:customer-support` | Passed: intents, ownership, catalog/quote tools, pricing, image-to-catalog ranking (`Exit code 0`) | ✅ Đạt |
+| **Vitest Unit Tests** | `node ./node_modules/vitest/vitest.mjs run` | **73/73 files, 551/551 tests passed** (Duration 10.94s) | ✅ Đạt |
+| **PostgreSQL Integration** | `$env:ALLOW_TEST_DB_RESET="1"; node ./node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts` | **21/21 files, 207/207 tests passed** trên `localhost:5432/chillbanana_test` (Duration 84.87s) | ✅ Đạt |
+| **Production Build** | `$env:NEXT_CPU_COUNT="1"; node ./node_modules/prisma/build/index.js generate; node ./node_modules/next/dist/bin/next build` | Compiled successfully in 14.2s, **22/22 trang tĩnh** (`Exit code 0`) | ✅ Đạt |
+| **Playwright E2E** | `$env:ALLOW_TEST_DB_RESET="1"; npm.cmd run test:e2e` | **9/18 tests passed** ([journey.spec.ts](file:///d:/BAITAP/ChillBanana-main/tests/e2e/journey.spec.ts) **8/8 pass** + API test trong [smoke.spec.ts](file:///d:/BAITAP/ChillBanana-main/tests/e2e/smoke.spec.ts) **1/1 pass**). **9 browser UI smoke tests** trong `smoke.spec.ts` lỗi do máy thiếu executable Chromium (`chrome-headless-shell-1248`) | 🟡 Đạt luồng HTTP/DB; thiếu binary trình duyệt cục bộ cho UI smoke |
 
 ---
 
-## 2. Chi Tiết Thực Hiện 4 Gói Công Việc Nghiệp Vụ Cốt Lõi
+## 2. Tổng Hợp Các Lát Đã Hoàn Thành
 
-### 2.1. Gói R1: Hoàn Thiện Luồng Thu Số Dư Đợt 2 (Balance Settlement) Tại Kho VN
-- **Vấn đề giải quyết:** Trước đây, đơn cọc 50% hoặc 70% khi hàng về kho Việt Nam (`WAREHOUSE_VN`) bị hệ thống chặn không cho sang `LOCAL_DELIVERY` vì chưa `PAID_100`. Tuy nhiên hệ thống không có luồng tính và thu số dư đợt 2, gây kẹt đơn vĩnh viễn.
-- **Giải pháp triển khai:**
-  - Xây dựng hàm thuần `calculateWarehouseVnBalance` tại [src/features/payments/policy.ts](file:///d:/BAITAP/ChillBanana-main/src/features/payments/policy.ts) tính toán chính xác số dư còn thiếu `remainingBalanceVnd = order.totalVnd - order.paidAmountVnd`.
-  - Mở rộng các cổng thanh toán (`vnpay-create`, `vnpay-payment`, `mock-sandbox`, `admin payments`) hỗ trợ tham số `paymentType = "BALANCE"`.
-  - Cập nhật giao diện tra cứu [src/app/tracking/page.tsx](file:///d:/BAITAP/ChillBanana-main/src/app/tracking/page.tsx): Khi đơn ở `WAREHOUSE_VN` mà chưa đủ tiền, tự động hiển thị khối thu số dư đợt 2 kèm mã **VietQR động** đúng số tiền còn thiếu và nút thanh toán trực tiếp qua cổng VNPAY.
-  - Khi thanh toán thành công: Tự động chuyển `paymentStatus = "PAID_100"`, tạo bản ghi tài chính `PaymentTransaction(kind: "BALANCE")`, ghi `TrackingLog`, và ghi `AuditLog(action: "ORDER_BALANCE_SETTLED")`.
-  - Trên màn hình quản trị [OrderManagementTab.tsx](file:///d:/BAITAP/ChillBanana-main/src/app/admin/components/OrderManagementTab.tsx), nút chuyển sang giao hàng nội địa tự động đổi sang màu xanh: **"Bàn Giao Shipper (Đã Đủ 100%)"** và mở khóa thao tác cho nhân viên.
-
-### 2.2. Gói R2: Đồng Bộ Tuyệt Đối Giao Diện Báo Giá 3 Bậc & Sàn Phí Hòa Vốn 80.000 đ
-- **Vấn đề giải quyết:** Giao diện trang chủ [NeoDaylightCosmos.tsx](file:///d:/BAITAP/ChillBanana-main/src/components/NeoDaylightCosmos.tsx) và form tính giá [OrderCalculator.tsx](file:///d:/BAITAP/ChillBanana-main/src/components/OrderCalculator.tsx) bị hardcode cọc 50% và khởi tạo mặc định `"50"`. Sàn phí cũ 50.000 đ vẫn làm lỗ vốn đối với các đơn hàng nhỏ khi đối chiếu với chi phí cố định thực tế (kho Tokyo 51k, ship VN 35k, thanh toán 12k = ~98k).
-- **Giải pháp triển khai:**
-  - Nâng sàn phí dịch vụ mua hộ `SERVICE_FEE_MINIMUM_VND = 80_000` tại [src/features/pricing/calculator.ts](file:///d:/BAITAP/ChillBanana-main/src/features/pricing/calculator.ts) và đồng bộ cấu hình hệ thống `min_service_fee_vnd: 80_000`. Giữ nguyên ngưỡng giá trị đơn tối thiểu 300.000 đ.
-  - Xóa bỏ triệt để mọi logic cọc 50% cứng (`baseOrderCost * 0.5`) và xóa bỏ khởi tạo `useState("50")`.
-  - Toàn bộ giao diện tính giá và giỏ hàng đồng bộ 100% với hàm chuẩn `calculateDepositV2`:
-    * **Đơn dưới 1.000.000 đ:** Bắt buộc thanh toán 100% (không hiển thị nút cọc 50%/70%).
-    * **Đơn từ 1.000.000 đ đến 10.000.000 đ:** Hiển thị 2 lựa chọn: cọc 70% hoặc 100%.
-    * **Đơn trên 10.000.000 đ:** Hiển thị đủ 3 lựa chọn: cọc 50%, 70% hoặc 100%.
-
-### 2.3. Gói R3: Gia Cố An Ninh CSRF & Kiểm Soát Cấu Hình EMAIL_MODE
-- **Vấn đề giải quyết:** Endpoint tạo thanh toán VNPAY chưa kiểm soát nguồn gốc, có nguy cơ bị tấn công CSRF cross-origin. Hệ thống email âm thầm chạy mock ở production mà không cảnh báo.
-- **Giải pháp triển khai:**
-  - Bổ sung bộ lọc xác thực nguồn gốc `verifySameOrigin(req)` vào [src/app/api/payment/vnpay-create/route.ts](file:///d:/BAITAP/ChillBanana-main/src/app/api/payment/vnpay-create/route.ts), chặn đứng 100% các request vi phạm cùng nguồn gốc với mã lỗi HTTP `403 Forbidden`.
-  - Cập nhật [src/features/notifications/email-delivery.ts](file:///d:/BAITAP/ChillBanana-main/src/features/notifications/email-delivery.ts): Bổ sung hàm `checkEmailSystemReadiness` tự động ghi log cảnh báo mức `[CRITICAL]` khi hệ thống chạy ở môi trường production (`APP_ENV=production`) mà thiếu thông tin máy chủ SMTP thật (`SMTP_USER`, `SMTP_PASS`).
-  - Hoàn thiện đầy đủ nội dung email thông báo HTML động ở 5 mốc quan trọng trong [src/lib/mailer.ts](file:///d:/BAITAP/ChillBanana-main/src/lib/mailer.ts): (1) Duyệt giá, (2) Đã cọc, (3) Hàng nhập kho Tokyo, (4) Hàng về kho VN kèm link / mã VietQR thanh toán số dư đợt 2, (5) Bàn giao bưu cục kèm mã vận đơn shipper.
-
-### 2.4. Gói R4: Chuẩn Hóa RBAC Phương Án B & Kiến Trúc AI Agent Workspace
-- **Vấn đề giải quyết:** Cần đưa dự án thành một không gian làm việc đa tác tử (Agentic Workspace) thay vì chỉ là một chatbox thông thường để phục vụ báo cáo đồ án tốt nghiệp xuất sắc, đồng thời chuẩn hóa ma trận phân quyền khớp giữa tài liệu và mã nguồn.
-- **Giải pháp triển khai:**
-  - Chuẩn hóa tài liệu [docs/RBAC.md](file:///d:/BAITAP/ChillBanana-main/docs/RBAC.md) theo Phương án B: Duy trì 2 vai trò quản trị con người thật (`SUPER_ADMIN` và `OPERATOR`), phân định ranh giới rõ ràng với các vai trò do hệ thống AI Agent chuyên trách đảm nhiệm.
-  - Xây dựng Core Engine tại `src/features/ai-workspace/` tích hợp **4 AI Agent chuyên trách**:
-    1. **Purchasing Agent (`agent:purchasing`):** Tự động bóc tách link sàn Nhật (Amazon JP, Rakuten, Yahoo), đối soát giá gốc JPY, phát hiện biến động giá và tạo đơn mua hàng nội địa Yamato.
-    2. **Quarantine & Compliance Agent (`agent:quarantine`):** Tự động rà soát danh mục cấm bay IATA và kiểm dịch thực vật/động vật MAFF Nhật Bản, tính toán trọng lượng quy đổi thể tích ($D \times R \times C / 5000$).
-    3. **Financial Audit Agent (`agent:financial_audit`):** Kiểm toán đối soát tiền cọc 3 bậc, tự động xác thực số dư đợt 2 khi hàng về kho VN, giám sát biên lợi nhuận đơn hàng theo sàn phí 80.000 đ.
-    4. **Executive Assistant Agent (`agent:executive_assistant`):** Bảng điểm vận hành chuỗi cung ứng (Operations Scorecard), cảnh báo điểm nghẽn SLA tại các kho Tokyo / Việt Nam.
-    5. **Workspace Orchestrator (`agent-orchestrator.ts`):** Bộ điều phối trung tâm quản lý luồng phối hợp tương tác giữa các Agent.
-  - Xây dựng bộ API quản trị chuyên dụng có bảo vệ phiên `requireAdmin`:
-    * `/api/admin/ai-workspace/overview`: Cung cấp dữ liệu telemetry thời gian thực và KPI của 4 Agent.
-    * `/api/admin/ai-workspace/execute`: Endpoint thực thi các nghiệp vụ của Agent.
-  - Tích hợp giao diện **Multi-Agent Mission Control Center** (`AiAgentWorkspaceTab.tsx`) trên trang [admin/page.tsx](file:///d:/BAITAP/ChillBanana-main/src/app/admin/page.tsx): Thay thế trải nghiệm chatbox tầm thường bằng bảng điều khiển trực quan gồm pipeline 7 mốc luồng hàng, 4 console tương tác riêng biệt và luồng kiểm toán thời gian thực.
-  - Biên soạn tài liệu kịch bản thuyết trình bảo vệ đồ án tốt nghiệp xuất sắc: [docs/demo-ai-workspace.md](file:///d:/BAITAP/ChillBanana-main/docs/demo-ai-workspace.md) với 6 bước demo chi tiết kèm lời thoại mẫu dành riêng cho bạn khi đứng trước hội đồng chấm đồ án.
+| Lát / Commit | Phạm vi triển khai | Kết quả chính |
+| :--- | :--- | :--- |
+| **Lát 0 (`31e93b1`)** | Nền & Kế hoạch | Chốt baseline, ban hành `tasks/plan.md` (`MODE: B (approved)`) và `tasks/todo.md`. |
+| **Lát 1 (`4ca731e`)** | [src/features/payments/settlement.ts](file:///d:/BAITAP/ChillBanana-main/src/features/payments/settlement.ts), [policy.ts](file:///d:/BAITAP/ChillBanana-main/src/features/payments/policy.ts), [vnpay-return/route.ts](file:///d:/BAITAP/ChillBanana-main/src/app/api/payment/vnpay-return/route.ts), [CartDrawer.tsx](file:///d:/BAITAP/ChillBanana-main/src/components/CartDrawer.tsx), [OrderCalculator.tsx](file:///d:/BAITAP/ChillBanana-main/src/components/OrderCalculator.tsx) | Hợp nhất 5 đường thanh toán trùng lặp về 1 engine nguyên tử (`settleOrderDeposit`, `settleOrderBalance`, `recordOrderRefund`). Thực thi luật `< 1.000.000 đ` có cân (`PAID_100`) vs chưa cân (`DEPOSITED_100`, mở mua hàng nhưng chặn `LOCAL_DELIVERY` tới khi cân và tất toán). Khóa `vnpay-return` chỉ đọc, chỉ IPN/Webhook/Admin mới ghi nhận tiền. |
+| **Lát 2 (`a5676cd`)** | [src/features/payments/webhook.ts](file:///d:/BAITAP/ChillBanana-main/src/features/payments/webhook.ts), [bank-transfer/route.ts](file:///d:/BAITAP/ChillBanana-main/src/app/api/payment/webhook/bank-transfer/route.ts), [orders/[id]/route.ts](file:///d:/BAITAP/ChillBanana-main/src/app/api/orders/[id]/route.ts), RBAC routes | Tạo webhook VietQR tự động đối soát `CB-...`, `CB-... TT` và `VNJP-...` (chống trùng `transactionId`, xác thực `WEBHOOK_SECRET`). Sửa lỗ hổng `PATCH /api/orders/[id]` bằng `SUPER_ADMIN \| OPERATOR` và bổ sung `roles` tường minh cho toàn bộ route admin/vn-jp/products/analytics/news/ai-inspect. |
+| **Lát 3 (`807e6ed`)** | [src/features/orders/quote-verification.ts](file:///d:/BAITAP/ChillBanana-main/src/features/orders/quote-verification.ts), [period-close.ts](file:///d:/BAITAP/ChillBanana-main/src/features/finance/period-close.ts), [reports/route.ts](file:///d:/BAITAP/ChillBanana-main/src/app/api/admin/reports/route.ts) | Thống nhất `verify-quote` và `PATCH /api/orders/[id]` qua 1 engine duyệt báo giá. Đồng bộ lại mức cọc khi chỉnh cân kho Tokyo. Sửa công thức `period-close.ts` (`GMV = productPriceVnd`, `grossProfit = totalCollectible - totalCost`) và `DELIVERED_JP` ở reports. |
+| **Lát 4 (`8927de2`)** | `src/features/ai-workspace/agents/*`, [agent-orchestrator.ts](file:///d:/BAITAP/ChillBanana-main/src/features/ai-workspace/services/agent-orchestrator.ts) | Sửa `purchasing-agent.ts` giữ trạng thái hợp lệ `PURCHASING_JP` + ghi `TrackingLog`; `financial-audit-agent.ts` gọi `settleOrderBalance` & `calculateDepositSummary`; `executive-assistant-agent.ts` & orchestrator đọc dữ liệu thật từ DB và gửi email nhắc cọc thật. |
+| **Lát 5 (`8fb33f4`)** | [OrderManagementTab.tsx](file:///d:/BAITAP/ChillBanana-main/src/app/admin/components/OrderManagementTab.tsx), [OrderCostsModal.tsx](file:///d:/BAITAP/ChillBanana-main/src/app/admin/components/OrderCostsModal.tsx), [QuoteQueueModal.tsx](file:///d:/BAITAP/ChillBanana-main/src/app/admin/components/QuoteQueueModal.tsx), [AdminPurchaseTasksTab.tsx](file:///d:/BAITAP/ChillBanana-main/src/features/purchasing/AdminPurchaseTasksTab.tsx), [ReportsTab.tsx](file:///d:/BAITAP/ChillBanana-main/src/app/admin/components/ReportsTab.tsx) | Nối đủ UI ↔ API cho tất toán VietQR đợt 2, hàng đợi duyệt giá 4h, sổ chi phí/lợi nhuận gộp, nhập `actualPriceJpy`/`fxRate`/`receiptUrl` khi mua hàng, báo cáo V2 + CSV + đóng sổ tháng. |
+| **Lát 6 (`2a342a1`)** | [tracking/page.tsx](file:///d:/BAITAP/ChillBanana-main/src/app/tracking/page.tsx), [dieu-khoan-dich-vu/page.tsx](file:///d:/BAITAP/ChillBanana-main/src/app/dieu-khoan-dich-vu/page.tsx), [sitemap.ts](file:///d:/BAITAP/ChillBanana-main/src/app/sitemap.ts), [robots.ts](file:///d:/BAITAP/ChillBanana-main/src/app/robots.ts), [exchange-rate.ts](file:///d:/BAITAP/ChillBanana-main/src/features/pricing/exchange-rate.ts), [mailer.ts](file:///d:/BAITAP/ChillBanana-main/src/lib/mailer.ts), [vercel-build.js](file:///d:/BAITAP/ChillBanana-main/scripts/vercel-build.js), [seed.js](file:///d:/BAITAP/ChillBanana-main/prisma/seed.js) | Thay nhãn `"4%"` bằng phí bậc thang; gắn link tra cứu hãng vận chuyển; bổ sung khối thanh toán VietQR cho `VnJpShipment` (`WAREHOUSE_VN_INSPECTED`); thêm trang điều khoản, sitemap, robots; triển khai 3 chốt chặn Go-Live (khóa seed/migration production, bỏ chữ `"Không chuyển khoản thật"` ở production email/UI, khóa fallback tỷ giá demo). |
+| **Lát 7 (commit cuối)** | [tests/helpers/db.ts](file:///d:/BAITAP/ChillBanana-main/tests/helpers/db.ts), tài liệu audit & changelog | Bổ sung 6 bảng mới (`OrderCostLine`, `VnJpShipment`, `Campaign`, `CampaignItem`, `CampaignEntry`, `PeriodClose`) vào `resetDb()`, chạy toàn bộ kiểm định và chốt hồ sơ nghiệm thu. |
 
 ---
 
-## 3. Tuân Thủ Bất Biến & Ranh Giới (AGENTS.md Compliance)
+## 3. Danh Sách Test Cũ Đã Cập Nhật / Thay Thế (Quy Chuẩn Mode B)
 
-- **Thư mục & Phạm vi:** 100% công việc chỉ đọc/ghi trong thư mục dự án `d:\BAITAP\ChillBanana-main`. Không `cd` ra ngoài, không sửa đổi host.
-- **Bảo mật bí mật:** Không đọc, không sao chép giá trị bí mật trong các file `.env`. Cấu hình kiểm thử sử dụng hoàn toàn localhost và khóa giả lập an toàn.
-- **Cơ sở dữ liệu:** Chỉ chạy trên PostgreSQL localhost (`chillbanana_test` và `chillbanana_dev`). Toàn bộ 196 bài test tích hợp đã được thực thi và kiểm chứng thành công trên CSDL cục bộ.
-- **Tiền tệ & Dòng tiền:** Số tiền VND luôn là số nguyên (`Math.round`), do máy chủ quyết định. Không xóa cứng bản ghi tài chính (`PaymentTransaction`, `OrderCostLine`, `AuditLog`); hoàn tác luôn bằng bản ghi đảo `REVERSAL`.
+Theo yêu cầu minh bạch của `AGENTS.md` (Chế độ B), mọi test cũ được sửa hành vi trong kế hoạch được liệt kê đầy đủ dưới đây:
+
+1. **[tests/unit/deposited-70.test.ts](file:///d:/BAITAP/ChillBanana-main/tests/unit/deposited-70.test.ts):** Mở rộng độ dài `DEPOSITED_PAYMENT_STATUSES` từ `3` lên `4` để phản ánh trạng thái mới `DEPOSITED_100` (đơn `< 1.000.000 đ` chưa có cân lúc tạo).
+2. **[tests/unit/balance-settlement.test.ts](file:///d:/BAITAP/ChillBanana-main/tests/unit/balance-settlement.test.ts):** Chuyển kiểm tra tĩnh từ chuỗi inline trong `admin/orders/[id]/payments/route.ts` sang kiểm tra gọi `settleOrderDeposit` / `settleOrderBalance` trong [src/features/payments/settlement.ts](file:///d:/BAITAP/ChillBanana-main/src/features/payments/settlement.ts).
+3. **[tests/unit/operations-and-period-close.test.ts](file:///d:/BAITAP/ChillBanana-main/tests/unit/operations-and-period-close.test.ts):** Thay thế kỳ vọng sai cũ (`grossProfitVnd = -2_200_000`, `totalGmvVnd = 3_000_000` do double-count cước) bằng công thức chuẩn của `period-close.ts` (`totalGmvVnd = 2_500_000`, `grossProfitVnd = 300_000`).
+4. **[tests/integration/orders-access.test.ts](file:///d:/BAITAP/ChillBanana-main/tests/integration/orders-access.test.ts):** Cập nhật kỳ vọng duyệt báo giá từ logic cũ (`901_000` / cọc 50%) sang quy tắc phân tầng hiện hành (`1_261_400` / `depositPercent = 70`).
+5. **[tests/unit/order-origin.test.ts](file:///d:/BAITAP/ChillBanana-main/tests/unit/order-origin.test.ts):** Mở rộng quét lời gọi `calculateOrderPrice` sang cả `src/app/api/orders/[id]/route.ts` lẫn [src/features/orders/quote-verification.ts](file:///d:/BAITAP/ChillBanana-main/src/features/orders/quote-verification.ts) sau khi tách engine duyệt giá.
+6. **[tests/unit/ai-workspace.test.ts](file:///d:/BAITAP/ChillBanana-main/tests/unit/ai-workspace.test.ts):** Bổ sung mock Prisma cho `$transaction` của `settleOrderBalance` và mock `order.count` cho số liệu `depositPaid` thật trong executive assistant agent.
 
 ---
 
-## 4. Những Việc Còn Lại Thuộc Trách Nhiệm Con Người (Needs Human)
+## 4. Việc Còn Thuộc Trách Nhiệm Con Người & Đánh Giá Sẵn Sàng Triển Khai
 
-Mã nguồn hiện đã đạt chuẩn **Production-Ready 100%**. Để đưa hệ thống ra kinh doanh thực tế, chủ dự án cần hoàn thiện các mục trong [tasks/needs-human.md](file:///d:/BAITAP/ChillBanana-main/tasks/needs-human.md):
-1. **Tài khoản ngân hàng VietQR thật:** Cấu hình biến môi trường `NEXT_PUBLIC_BANK_BIN`, `NEXT_PUBLIC_BANK_ACCOUNT`, `NEXT_PUBLIC_BANK_OWNER`.
-2. **Cổng thanh toán VNPAY thật:** Ký hợp đồng với VNPAY để lấy `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` môi trường production.
-3. **Máy chủ gửi email SMTP thật:** Đặt `EMAIL_MODE=smtp` và cấu hình tài khoản gửi thư thật (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`).
-4. **Hợp đồng vận chuyển:** Ký hợp đồng bay quốc tế Tokyo → VN và hợp đồng đối tác bưu cục giao hàng nội địa Việt Nam.
-5. **Thủ tục pháp lý:** Đăng ký website thương mại điện tử với Bộ Công Thương và hoàn thiện chính sách điều khoản người dùng.
+- **Mức độ hoàn thiện kỹ thuật:** Đủ chuẩn cho cả mục đích **đồ án / lưu niệm** (`APP_ENV=demo`) và **triển khai mở bán mềm** (`APP_ENV=production` với VietQR + webhook tự động, route mock bị khóa 404).
+- **Việc con người phải tự làm trước khi mở bán thật (chi tiết trong [tasks/needs-human.md](file:///d:/BAITAP/ChillBanana-main/tasks/needs-human.md)):**
+  1. Thiết lập biến môi trường Production (`APP_ENV=production`, `NEXT_PUBLIC_APP_ENV=production`, `ADMIN_SESSION_SECRET`, `CUSTOMER_SESSION_SECRET`, `CRON_SECRET`, `WEBHOOK_SECRET`, `DATABASE_URL` + `DIRECT_URL` Neon riêng).
+  2. Nhập thông tin tài khoản thụ hưởng VietQR thật (`NEXT_PUBLIC_BANK_ACCOUNT`, `NEXT_PUBLIC_BANK_BIN`, `NEXT_PUBLIC_BANK_OWNER`) và kết nối webhook ngân hàng (SePay/Casso) trỏ về `POST /api/payment/webhook/bank-transfer`.
+  3. Cấu hình SMTP doanh nghiệp (`EMAIL_MODE=smtp`, `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`) và tài khoản VNPAY production nếu dùng cổng thẻ.
+  4. Ký hợp đồng vận chuyển Tokyo → VN, thẻ thanh toán JPY nội địa Nhật và hoàn tất thủ tục pháp lý/thuế.
+  5. *(Trên máy dev)* Chạy `npx playwright install` nếu muốn chạy lại đầy đủ 9 browser UI tests trong `smoke.spec.ts`.
+
+---
+
+## 5. Cách Rollback
+
+- Toàn bộ thay đổi nằm tách biệt trên nhánh `agent/complete-workflow-v4` (nhánh `main` không bị sửa đổi trực tiếp).
+- Để hoàn nguyên toàn bộ về mốc trước Mode B v4: `& "C:\Program Files\Git\cmd\git.exe" -c safe.directory=* checkout main`.
+- Để hoàn nguyên từng lát riêng lẻ: dùng `git revert <commit-hash>` theo danh sách commit `2a342a1`, `8fb33f4`, `8927de2`, `807e6ed`, `a5676cd`, `4ca731e`.
+
+---
+
+## 6. Lưu Trữ Báo Cáo Cũ (Mốc WP8.0 — 19/11/2026)
+
+- Báo cáo nghiệm thu mốc trước trên nhánh `agent/re-architect-foundation`: 64 unit test files (488 tests), 17 integration test files (196 tests), 19/19 trang tĩnh `next build` (đã được thay thế và mở rộng toàn diện bởi báo cáo v4 ở các mục 1–5 trên đây).
