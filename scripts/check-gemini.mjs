@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * check-gemini.mjs - Kiểm tra khóa API và model Gemini của dự án ChillBanana.
- * Chạy ở thư mục gốc dự án:   node check-gemini.mjs
- * Thêm model muốn thử:        node check-gemini.mjs --models=gemini-3.5-flash,gemini-3.1-flash-lite
+ * Chạy ở thư mục gốc dự án:   node scripts/check-gemini.mjs
+ * Thêm model muốn thử:        node scripts/check-gemini.mjs --models=gemini-3.5-flash,gemini-3.1-flash-lite
  * Script KHÔNG in khóa đầy đủ (chỉ 4 ký tự cuối).
  */
 import fs from "node:fs";

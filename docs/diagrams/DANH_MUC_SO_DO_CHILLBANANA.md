@@ -2,10 +2,8 @@
 
 > Bộ tài liệu trực quan hóa kiến trúc hệ thống, quy trình nghiệp vụ 2 chiều song song (Nhật ➔ Việt và Việt ➔ Nhật), bàn tác nghiệp Admin và mô hình CSDL của dự án ChillBanana.
 
-## 📁 Đường dẫn lưu trữ trên máy tính:
-- **Thư mục Downloads Windows (Mở trực tiếp):** `C:\Users\TBao\Downloads\ChillBanana_Bo_Anh_So_Do_Kien_Truc\`
-- **Thư mục dự án:** `d:\BAITAP\ChillBanana-main\Bo_Anh_So_Do_He_Thong_ChillBanana\`
-- **Thư mục NeoUniverse:** `d:\BAITAP\ChillBanana-main\NeoUniverse\So_Do_Kien_Truc_Va_Luong_Hoat_Dong_He_Thong\`
+## 📁 Đường dẫn lưu trữ trong dự án:
+- **Thư mục sơ đồ:** `docs/diagrams/`
 
 ---
 
