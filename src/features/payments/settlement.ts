@@ -292,7 +292,7 @@ export async function settleOrderDeposit(input: SettleDepositInput): Promise<Set
     if (!input.skipAudit) {
       await writeAuditLog({
         actor,
-        action: "ORDER_DEPOSIT_SETTLED",
+        action: "ORDER_PAYMENT_RECORDED",
         entityType: "Order",
         entityId: order.orderCode,
         summary: `Ghi nhận cọc/thanh toán ${depositPercent}% (${amountVnd.toLocaleString("vi-VN")} đ) cho đơn ${order.orderCode} qua ${provider} (${reference}) -> ${recordedPaymentStatus}.`,

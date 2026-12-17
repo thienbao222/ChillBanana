@@ -22,7 +22,7 @@ export async function PATCH(
     if (csrfError) return csrfError;
 
     // 2. Xác thực phiên Admin & kiểm tra thu hồi quyền tức thời (pwdDigest)
-    const guard = await requireAdmin(req);
+    const guard = await requireAdmin(req, { roles: ["SUPER_ADMIN", "OPERATOR"] });
     if (!guard.ok) return guard.response;
 
     const { id } = await params;

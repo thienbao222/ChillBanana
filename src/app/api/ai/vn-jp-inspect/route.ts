@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
     const mode = body.mode === "ADMIN" ? "ADMIN" : "CUSTOMER";
 
     if (mode === "ADMIN") {
-      const guard = await requireAdmin(req);
+      const guard = await requireAdmin(req, { roles: ["SUPER_ADMIN", "OPERATOR"] });
       if (!guard.ok) return guard.response;
     } else {
       const clientIp = getClientIp(req);

@@ -73,3 +73,5 @@ Cấu hình tài khoản SMTP doanh nghiệp (Resend, SendGrid, Amazon SES, ho�
    - Định kỳ cập nhật danh mục thực phẩm cấm mang vào Việt Nam theo quy chuẩn Cục Thú y và MAFF Nhật Bản.
 2. **Chính sách hoàn tiền & tranh chấp:**
    - Xác nhận quy trình hoàn cọc và mức phí phát sinh khi hàng hóa bị hủy bởi sàn Nhật hoặc người bán gian lận.
+
+- [ ] **Webhook ngân hàng tự động (`WEBHOOK_SECRET`):** Khi triển khai bán thật (VietQR / SePay / Casso), tạo chuỗi bí mật ngẫu nhiên ≥ 32 ký tự đặt vào biến môi trường `WEBHOOK_SECRET` và cấu hình webhook ngân hàng trỏ về `POST /api/payment/webhook/bank-transfer` (header `Authorization: Bearer <WEBHOOK_SECRET>` hoặc `x-webhook-secret`).

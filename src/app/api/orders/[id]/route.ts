@@ -232,7 +232,12 @@ export async function PATCH(
     const customerInfo = await getVerifiedCustomerFromRequest(req);
     const priceWasJustApproved = isAdminUser && isPriceVerified === true && !existingOrder.isPriceVerified;
 
-    if (!isAdminUser) {
+    if (isAdminUser) {
+      const adminGuard = await requireAdmin(req, { roles: ["SUPER_ADMIN", "OPERATOR"] });
+      if (!adminGuard.ok) {
+        return adminGuard.response;
+      }
+    } else {
       if (!customerInfo) {
         return NextResponse.json({ error: "Không có quyền thực hiện." }, { status: 401 });
       }
@@ -243,7 +248,7 @@ export async function PATCH(
 
     // Hỗ trợ hành động HOÀN TÁC / LÙI 1 BƯỚC (chỉ dành cho Quản trị viên)
     if (action === "rollback") {
-      const adminGuard = await requireAdmin(req);
+      const adminGuard = await requireAdmin(req, { roles: ["SUPER_ADMIN", "OPERATOR"] });
       if (!adminGuard.ok) {
         return adminGuard.response;
       }

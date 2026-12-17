@@ -99,7 +99,7 @@ export async function GET(req: NextRequest) {
 
 // POST: Thêm sản phẩm mới (Admin)
 export async function POST(req: NextRequest) {
-  const guard = await requireAdmin(req);
+  const guard = await requireAdmin(req, { roles: ["SUPER_ADMIN", "OPERATOR"] });
   if (!guard.ok) return guard.response;
   try {
     const body = await req.json();
@@ -181,7 +181,7 @@ export async function POST(req: NextRequest) {
 
 // PUT: Cập nhật thông tin sản phẩm
 export async function PUT(req: NextRequest) {
-  const guard = await requireAdmin(req);
+  const guard = await requireAdmin(req, { roles: ["SUPER_ADMIN", "OPERATOR"] });
   if (!guard.ok) return guard.response;
   try {
     const body = await req.json();

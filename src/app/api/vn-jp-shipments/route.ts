@@ -228,7 +228,7 @@ export async function POST(req: NextRequest) {
 // --------------------------------------------------------------------------
 export async function GET(req: NextRequest) {
   try {
-    const guard = await requireAdmin(req);
+    const guard = await requireAdmin(req, { roles: ["SUPER_ADMIN", "OPERATOR", "ACCOUNTANT"] });
     if (!guard.ok) return guard.response;
 
     const { searchParams } = new URL(req.url);
