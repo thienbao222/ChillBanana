@@ -94,8 +94,13 @@ export async function POST(req: NextRequest) {
       if (order.status !== "WAREHOUSE_VN") {
         return NextResponse.json({ error: "Chỉ thu số dư đợt 2 khi đơn hàng đã về kho Việt Nam (WAREHOUSE_VN)." }, { status: 400 });
       }
-      if (order.paymentStatus !== "DEPOSITED_50" && order.paymentStatus !== "DEPOSITED_70") {
-        return NextResponse.json({ error: "Đơn hàng không ở trạng thái chờ tất toán số dư (chỉ áp dụng cho đơn đã cọc 50% hoặc 70%)." }, { status: 400 });
+      if (
+        order.paymentStatus !== "DEPOSITED_50" &&
+        order.paymentStatus !== "DEPOSITED_70" &&
+        order.paymentStatus !== "DEPOSITED_100" &&
+        order.paymentStatus !== "PENDING_RECONCILE"
+      ) {
+        return NextResponse.json({ error: "Đơn hàng không ở trạng thái chờ tất toán số dư (đã cọc hoặc chờ tất toán cước bay)." }, { status: 400 });
       }
       const remainingGoodsBalanceVnd = Math.max(0, order.totalVnd - (order.depositAmountVnd || 0));
       if (remainingGoodsBalanceVnd <= 0) {
@@ -175,7 +180,14 @@ export async function POST(req: NextRequest) {
           return { error: "Đơn hàng vừa được thanh toán hoặc không còn đủ điều kiện tạo phiên thanh toán." } as const;
         }
       } else {
-        if (!currentOrder || currentOrder.status !== "WAREHOUSE_VN" || (currentOrder.paymentStatus !== "DEPOSITED_50" && currentOrder.paymentStatus !== "DEPOSITED_70")) {
+        if (
+          !currentOrder ||
+          currentOrder.status !== "WAREHOUSE_VN" ||
+          (currentOrder.paymentStatus !== "DEPOSITED_50" &&
+            currentOrder.paymentStatus !== "DEPOSITED_70" &&
+            currentOrder.paymentStatus !== "DEPOSITED_100" &&
+            currentOrder.paymentStatus !== "PENDING_RECONCILE")
+        ) {
           return { error: "Đơn hàng không còn ở trạng thái chờ tất toán số dư tại kho Việt Nam." } as const;
         }
       }

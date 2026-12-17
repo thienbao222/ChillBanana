@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { resolvePaymentMode } from "@/features/payments/provider";
-import { getRecordedPaymentStatus } from "@/features/payments/policy";
+import { getRecordedPaymentStatus, resolveDepositPaymentStatus, getDepositTrackingTitle } from "@/features/payments/policy";
 import { sendPaymentSuccessEmail } from "@/lib/mailer";
 import { writeAuditLog } from "@/lib/audit";
 
@@ -91,7 +91,10 @@ export async function confirmVnpayPayment(orderCode: string, amountMinor: string
   // Phân loại luồng thanh toán: Cọc đợt 1 (DEPOSIT) hay Tất toán số dư đợt 2 (BALANCE)
   const isBalancePayment =
     order.status === "WAREHOUSE_VN" &&
-    (order.paymentStatus === "DEPOSITED_50" || order.paymentStatus === "DEPOSITED_70");
+    (order.paymentStatus === "DEPOSITED_50" ||
+      order.paymentStatus === "DEPOSITED_70" ||
+      order.paymentStatus === "DEPOSITED_100" ||
+      order.paymentStatus === "PENDING_RECONCILE");
 
   const isDepositPayment =
     order.status === "PENDING_DEPOSIT" && order.paymentStatus === "UNPAID";
@@ -138,7 +141,7 @@ export async function confirmVnpayPayment(orderCode: string, amountMinor: string
           where: {
             id: order.id,
             status: "WAREHOUSE_VN",
-            paymentStatus: { in: ["DEPOSITED_50", "DEPOSITED_70"] },
+            paymentStatus: { in: ["DEPOSITED_50", "DEPOSITED_70", "DEPOSITED_100", "PENDING_RECONCILE"] },
           },
           data: {
             paymentStatus: "PAID_100",
@@ -177,7 +180,13 @@ export async function confirmVnpayPayment(orderCode: string, amountMinor: string
       } else {
         const isVnOrigin = (order as { fulfillmentOrigin?: string }).fulfillmentOrigin === "VN";
         const nextStatus = isVnOrigin ? "WAREHOUSE_VN" : "PURCHASING_JP";
-        const recordedStatus = getRecordedPaymentStatus(order.depositPercent);
+        const recordedStatus = resolveDepositPaymentStatus({
+          depositPercent: order.depositPercent,
+          fulfillmentOrigin: order.fulfillmentOrigin,
+          weightKg: order.weightKg,
+          paidVnd: order.depositAmountVnd,
+          totalVnd: order.totalVnd,
+        });
         const updatedOrder = await tx.order.updateMany({
           where: {
             id: order.id,
@@ -214,7 +223,7 @@ export async function confirmVnpayPayment(orderCode: string, amountMinor: string
           data: {
             orderId: order.id,
             status: nextStatus,
-            title: order.depositPercent === 100 ? "Đã thanh toán 100% qua VNPAY" : "Đã đặt cọc 50% qua VNPAY",
+            title: `${getDepositTrackingTitle(order.depositPercent, recordedStatus)} qua VNPAY`,
             description: isVnOrigin
               ? `Cổng VNPAY xác nhận thanh toán ${amountVnd.toLocaleString("vi-VN")} đ. Hàng có sẵn tại kho VN, sẵn sàng đóng gói giao nội địa.`
               : `Cổng VNPAY xác nhận thanh toán ${amountVnd.toLocaleString("vi-VN")} đ. Đơn hàng tự động chuyển sang bước mua hộ tại Nhật.`,

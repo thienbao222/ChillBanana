@@ -524,9 +524,12 @@ export async function sendPaymentSuccessEmail(order: any, logId?: string): Promi
   const productName = escapeHtml(String(order.productName || "Sản phẩm"));
   const orderCode = escapeHtml(String(order.orderCode || ""));
   const isFullPayment = order.paymentStatus === "PAID_100";
+  const isGoods100 = order.paymentStatus === "DEPOSITED_100";
   const is70Payment = order.paymentStatus === "DEPOSITED_70" || order.depositPercent === 70;
   const paymentTitle = isFullPayment
     ? "Thanh Toán 100% Thành Công!"
+    : isGoods100
+    ? "Cọc 100% Tiền Hàng Thành Công (Chờ Cước Bay)!"
     : is70Payment
     ? "Đặt Cọc 70% Thành Công!"
     : "Đặt Cọc 50% Thành Công!";

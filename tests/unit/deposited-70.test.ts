@@ -58,11 +58,12 @@ describe("Milestone 2 (R2): Mở thông trạng thái DEPOSITED_70 trên toàn h
   });
 
   describe("1. Centralized Policy Helpers", () => {
-    it("DEPOSITED_PAYMENT_STATUSES includes DEPOSITED_50, DEPOSITED_70, and PAID_100", () => {
+    it("DEPOSITED_PAYMENT_STATUSES includes DEPOSITED_50, DEPOSITED_70, DEPOSITED_100, and PAID_100", () => {
       expect(DEPOSITED_PAYMENT_STATUSES).toContain("DEPOSITED_50");
       expect(DEPOSITED_PAYMENT_STATUSES).toContain("DEPOSITED_70");
+      expect(DEPOSITED_PAYMENT_STATUSES).toContain("DEPOSITED_100");
       expect(DEPOSITED_PAYMENT_STATUSES).toContain("PAID_100");
-      expect(DEPOSITED_PAYMENT_STATUSES).toHaveLength(3);
+      expect(DEPOSITED_PAYMENT_STATUSES).toHaveLength(4);
     });
 
     it("isDepositPaid returns true for DEPOSITED_70, DEPOSITED_50, PAID_100", () => {

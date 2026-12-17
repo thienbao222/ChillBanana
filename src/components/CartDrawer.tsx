@@ -769,7 +769,10 @@ export default function CartDrawer() {
                       Tất toán trước, ưu tiên chốt đơn sàn Nhật
                     </p>
                     <div className="mt-1 text-xs font-bold text-emerald-700">
-                      {baseOrderCostVnd.toLocaleString()} đ
+                      {(baseOrderCostVnd + shippingFeeVnd < 1_000_000 && !hasOnlyVnItems && shippingFeeVnd > 0 && totalWeightKg > 0
+                        ? baseOrderCostVnd + shippingFeeVnd
+                        : baseOrderCostVnd
+                      ).toLocaleString()} đ
                     </div>
                   </button>
                 )}

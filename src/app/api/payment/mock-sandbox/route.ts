@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendPaymentSuccessEmail } from "@/lib/mailer";
-import { getRecordedPaymentStatus } from "@/features/payments/policy";
+import { getRecordedPaymentStatus, resolveDepositPaymentStatus, getDepositTrackingTitle, isDepositPaid } from "@/features/payments/policy";
+import { settleOrderBalance, settleOrderDeposit } from "@/features/payments/settlement";
 import { enforceMockSandboxAllowed } from "@/features/payments/sandbox-guard";
 import { requireAdmin } from "@/lib/admin-guard";
 import { getVerifiedCustomerFromRequest } from "@/lib/customer-guard";
@@ -82,7 +83,10 @@ export async function POST(req: NextRequest) {
     if (action === "success") {
       const isBalanceSettlement =
         body?.paymentType === "BALANCE" ||
-        (order.status === "WAREHOUSE_VN" && (order.paymentStatus === "DEPOSITED_50" || order.paymentStatus === "DEPOSITED_70"));
+        (order.status === "WAREHOUSE_VN" &&
+          (order.paymentStatus === "DEPOSITED_50" ||
+            order.paymentStatus === "DEPOSITED_70" ||
+            order.paymentStatus === "DEPOSITED_100"));
 
       if (isBalanceSettlement) {
         if (order.status !== "WAREHOUSE_VN") {
@@ -95,7 +99,11 @@ export async function POST(req: NextRequest) {
             redirectUrl: `/tracking?code=${encodeURIComponent(order.orderCode)}&payment=already_paid`,
           });
         }
-        if (order.paymentStatus !== "DEPOSITED_50" && order.paymentStatus !== "DEPOSITED_70") {
+        if (
+          order.paymentStatus !== "DEPOSITED_50" &&
+          order.paymentStatus !== "DEPOSITED_70" &&
+          order.paymentStatus !== "DEPOSITED_100"
+        ) {
           return NextResponse.json({ error: "Đơn hàng không ở trạng thái hợp lệ để tất toán số dư." }, { status: 409 });
         }
 
@@ -107,7 +115,7 @@ export async function POST(req: NextRequest) {
             where: {
               id: order.id,
               status: "WAREHOUSE_VN",
-              paymentStatus: { in: ["DEPOSITED_50", "DEPOSITED_70"] },
+              paymentStatus: { in: ["DEPOSITED_50", "DEPOSITED_70", "DEPOSITED_100", "PENDING_RECONCILE"] },
             },
             data: {
               paymentStatus: "PAID_100",
@@ -189,8 +197,14 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const recordedStatus = getRecordedPaymentStatus(order.depositPercent);
       const amountVnd = order.depositAmountVnd;
+      const recordedStatus = resolveDepositPaymentStatus({
+        depositPercent: order.depositPercent,
+        fulfillmentOrigin: order.fulfillmentOrigin,
+        weightKg: order.weightKg,
+        paidVnd: amountVnd,
+        totalVnd: order.totalVnd,
+      });
       const mockTxnId = `SANDBOX_${Date.now()}_${Math.floor(1000 + Math.random() * 9000)}`;
 
       const updated = await prisma.$transaction(async (tx) => {
@@ -230,7 +244,10 @@ export async function POST(req: NextRequest) {
           data: {
             orderId: order.id,
             status: "PURCHASING_JP",
-            title: order.depositPercent === 100 ? "Thanh toán 100% thành công (Sandbox)" : "Thanh toán cọc 50% thành công (Sandbox)",
+            title:
+              recordedStatus === "PAID_100"
+                ? "Thanh toán 100% thành công (Sandbox)"
+                : `${getDepositTrackingTitle(order.depositPercent, recordedStatus)} (Sandbox)`,
             description: adminGuard.ok
               ? `Admin ${adminGuard.username} xác nhận thanh toán Sandbox ${amountVnd.toLocaleString("vi-VN")} đ (Mã GD: ${mockTxnId}). Đơn hàng chuyển sang bước mua hàng tại Nhật.`
               : `Khách hàng hoàn tất thanh toán Sandbox ${amountVnd.toLocaleString("vi-VN")} đ (Mã GD: ${mockTxnId}). Đơn hàng chuyển sang bước mua hàng tại Nhật.`,

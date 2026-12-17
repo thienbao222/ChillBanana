@@ -9,7 +9,7 @@ import {
 } from "@/lib/auth-session";
 import { getVerifiedCustomerFromRequest } from "@/lib/customer-guard";
 import { isVerifiedAdmin } from "@/lib/admin-guard";
-import { getDepositAmount, parseDepositPercent, calculateDepositV2 } from "@/features/payments/policy";
+import { getDepositAmount, parseDepositPercent, calculateDepositV2, calculateDepositSummary } from "@/features/payments/policy";
 import { resolveOrderFulfillmentOrigin } from "@/features/orders/policy";
 import { lazyReleaseExpiredReservations } from "@/features/orders/reservations";
 import { calculateOrderPrice } from "@/features/pricing/calculator";
@@ -464,12 +464,16 @@ export async function POST(req: NextRequest) {
         const belowMargin = marginInfo.isBelowMargin;
 
         // WP3.3: Chính sách cọc phân tầng (Tiered Deposit Policy)
-        const tieredPolicy = calculateDepositV2(totalVnd);
-        let depositPercent = tieredPolicy.depositPercent;
-        if (userSelectedDepositPercent !== undefined && userSelectedDepositPercent !== null) {
-          depositPercent = Math.max(userSelectedDepositPercent, tieredPolicy.depositPercent);
-        }
-        const depositAmountVnd = Math.round(baseOrderCostVnd * (depositPercent / 100));
+        // Lát 1: Đơn < 1tr có cân nặng (>0kg) thu 100% gồm cả cước bay; chưa cân (0kg) thu baseOrderCostVnd và giữ DEPOSITED_100.
+        const depositSummary = calculateDepositSummary({
+          baseOrderCostVnd,
+          shippingFeeVnd: price.shippingFeeVnd,
+          weightKg: verifiedWeightKg,
+          depositPercent: userSelectedDepositPercent,
+          fulfillmentOrigin: orderFulfillmentOrigin,
+        });
+        const depositPercent = depositSummary.depositPercent;
+        const depositAmountVnd = depositSummary.depositAmountVnd;
         const hasCatalogReservation = orderItemsData.some((item) => item.itemType === "CATALOG");
         const reservationExpiresAt = hasCatalogReservation && isOnlyCatalogItems
           ? new Date(Date.now() + 30 * 60 * 1000)

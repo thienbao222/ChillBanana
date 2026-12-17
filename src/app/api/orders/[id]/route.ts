@@ -12,7 +12,8 @@ import {
 import { getVerifiedCustomerFromRequest } from "@/lib/customer-guard";
 import { isVerifiedAdmin, requireAdmin } from "@/lib/admin-guard";
 import { isNextOrderStatus, getPreviousOrderStatus, ORDER_STATUS_LABELS_VI } from "@/features/orders/policy";
-import { getDepositAmount, checkWeightTolerance, isDepositPaid } from "@/features/payments/policy";
+import { getDepositAmount, checkWeightTolerance, isDepositPaid, resolveDepositPaymentStatus } from "@/features/payments/policy";
+import { recordOrderRefund } from "@/features/payments/settlement";
 import { writeAuditLog } from "@/lib/audit";
 import { calculateOrderPrice } from "@/features/pricing/calculator";
 import { getCurrentPricingConfig } from "@/features/pricing/config";
@@ -379,7 +380,13 @@ export async function PATCH(
           if (totalPaidVnd >= existingOrder.totalVnd && existingOrder.totalVnd > 0) {
             rollbackUpdateData.paymentStatus = "PAID_100";
           } else if (totalPaidVnd > 0) {
-            rollbackUpdateData.paymentStatus = existingOrder.depositPercent === 70 ? "DEPOSITED_70" : "DEPOSITED_50";
+            rollbackUpdateData.paymentStatus = resolveDepositPaymentStatus({
+              depositPercent: existingOrder.depositPercent || 50,
+              fulfillmentOrigin: existingOrder.fulfillmentOrigin,
+              weightKg: existingOrder.weightKg,
+              paidVnd: totalPaidVnd,
+              totalVnd: existingOrder.totalVnd,
+            });
           } else {
             rollbackUpdateData.paymentStatus = "UNPAID";
           }
@@ -719,6 +726,13 @@ export async function PATCH(
           updateData.fxFeeVnd = recalc.fxFeeVnd;
           updateData.taxEstimateVnd = recalc.taxEstimateVnd;
           updateData.totalVnd = recalc.totalVnd;
+          if (
+            existingOrder.paymentStatus === "PAID_100" &&
+            existingOrder.fulfillmentOrigin !== "VN" &&
+            recalc.totalVnd > (existingOrder.depositAmountVnd || 0)
+          ) {
+            updateData.paymentStatus = "DEPOSITED_100";
+          }
         }
       }
     }
@@ -810,6 +824,21 @@ export async function PATCH(
             include: { trackingLogs: { orderBy: { createdAt: "desc" } } },
           });
         });
+
+    if (
+      isAdminUser &&
+      paymentStatus === "REFUNDED" &&
+      existingOrder.paymentStatus !== "UNPAID" &&
+      existingOrder.paymentStatus !== "REFUNDED"
+    ) {
+      await recordOrderRefund({
+        order: existingOrder,
+        actor: getAdminUsernameFromRequest(req) ?? "admin",
+        reason: typeof reason === "string" ? reason.trim() : undefined,
+        skipAudit: false,
+        req,
+      });
+    }
 
     if (isAdminUser) {
       await writeAuditLog({

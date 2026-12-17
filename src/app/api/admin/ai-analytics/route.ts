@@ -4,6 +4,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/admin-guard";
+import { DEPOSITED_PAYMENT_STATUSES } from "@/features/payments/policy";
 import { adminKeyPool } from "@/lib/api-key-manager";
 import { GEMINI_MODELS, getFeatureModels } from "@/lib/gemini-models";
 
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
       prisma.order.count(),
       prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
       prisma.order.aggregate({
-        where: { paymentStatus: { in: ["DEPOSITED_50", "DEPOSITED_70", "PAID_100"] } },
+        where: { paymentStatus: { in: [...DEPOSITED_PAYMENT_STATUSES] } },
         _sum: { depositAmountVnd: true, totalVnd: true },
       }),
       prisma.vnJpShipment.count(),

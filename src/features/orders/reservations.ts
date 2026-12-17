@@ -175,7 +175,7 @@ export async function remindOverdueWarehouseVnBalances(limit = 50): Promise<{
     const overdueOrders = await prisma.order.findMany({
       where: {
         status: "WAREHOUSE_VN",
-        paymentStatus: { in: ["DEPOSITED_50", "DEPOSITED_70", "UNPAID", "PENDING_RECONCILE"] },
+        paymentStatus: { in: ["DEPOSITED_50", "DEPOSITED_70", "DEPOSITED_100", "UNPAID", "PENDING_RECONCILE"] },
       },
       select: {
         id: true,

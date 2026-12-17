@@ -4,13 +4,10 @@ import { requireAdmin } from "@/lib/admin-guard";
 
 export const dynamic = "force-dynamic";
 
+import { isDepositPaid } from "@/features/payments/policy";
+
 function isPaymentRecorded(order: { paymentStatus: string; status: string }) {
-  return (
-    order.status !== "CANCELLED" &&
-    (order.paymentStatus === "DEPOSITED_50" ||
-      order.paymentStatus === "DEPOSITED_70" ||
-      order.paymentStatus === "PAID_100")
-  );
+  return order.status !== "CANCELLED" && isDepositPaid(order.paymentStatus);
 }
 
 export async function GET(req: NextRequest) {

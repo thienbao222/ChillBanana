@@ -1,22 +1,31 @@
 export const DEPOSIT_PERCENT_OPTIONS = [50, 70, 100] as const;
 export type DepositPercent = (typeof DEPOSIT_PERCENT_OPTIONS)[number];
-export type RecordedPaymentStatus = "UNPAID" | "DEPOSITED_50" | "DEPOSITED_70" | "PAID_100";
+export type RecordedPaymentStatus = "UNPAID" | "DEPOSITED_50" | "DEPOSITED_70" | "DEPOSITED_100" | "PAID_100";
 
-export const DEPOSITED_PAYMENT_STATUSES = ["DEPOSITED_50", "DEPOSITED_70", "PAID_100"] as const;
+export const DEPOSITED_PAYMENT_STATUSES = ["DEPOSITED_50", "DEPOSITED_70", "DEPOSITED_100", "PAID_100"] as const;
 export type DepositedPaymentStatus = (typeof DEPOSITED_PAYMENT_STATUSES)[number];
 
 export function isDepositPaid(status: string | null | undefined): boolean {
-  return status === "DEPOSITED_50" || status === "DEPOSITED_70" || status === "PAID_100";
+  return (
+    status === "DEPOSITED_50" ||
+    status === "DEPOSITED_70" ||
+    status === "DEPOSITED_100" ||
+    status === "PAID_100"
+  );
 }
 
 export function getPaymentStatusLabelVi(status: string | null | undefined): string {
   switch (status) {
     case "PAID_100":
       return "Đã thanh toán 100%";
+    case "DEPOSITED_100":
+      return "Đã cọc 100% tiền hàng (chờ cước)";
     case "DEPOSITED_70":
       return "Đã cọc 70%";
     case "DEPOSITED_50":
       return "Đã cọc 50%";
+    case "PENDING_RECONCILE":
+      return "Chờ đối soát tất toán";
     case "REFUNDED":
       return "Đã hoàn tiền";
     case "UNPAID":
@@ -31,6 +40,7 @@ export function isRecordedPaymentStatus(value: string): value is RecordedPayment
     value === "UNPAID" ||
     value === "DEPOSITED_50" ||
     value === "DEPOSITED_70" ||
+    value === "DEPOSITED_100" ||
     value === "PAID_100"
   );
 }
@@ -235,4 +245,88 @@ export function calculateWarehouseVnBalance(
     balanceVnd,
     actionNeeded,
   };
+}
+
+export interface DepositSummaryInput {
+  baseOrderCostVnd: number;
+  shippingFeeVnd?: number;
+  weightKg?: number;
+  depositPercent?: number | null;
+  fulfillmentOrigin?: string | null;
+}
+
+export interface DepositSummaryResult {
+  tier: DepositTier;
+  depositPercent: DepositPercent;
+  depositAmountVnd: number;
+  remainingAmountVnd: number;
+  totalVnd: number;
+  includesShippingInUpfront: boolean;
+}
+
+/**
+ * Pure single-source-of-truth deposit calculation shared by Cart, Calculator, API, and Quote Approval.
+ * - Tier LOW (< 1,000,000 VND): requires 100%; if weighed at creation (weightKg > 0 & shippingFeeVnd > 0), collects totalVnd upfront.
+ * - If unweighed (weightKg <= 0), collects baseOrderCostVnd upfront and leaves air freight to be settled later.
+ */
+export function calculateDepositSummary(input: DepositSummaryInput): DepositSummaryResult {
+  const baseOrderCostVnd = Math.max(0, Math.round(input.baseOrderCostVnd || 0));
+  const shippingFeeVnd = Math.max(0, Math.round(input.shippingFeeVnd || 0));
+  const totalVnd = baseOrderCostVnd + shippingFeeVnd;
+  const origin = (input.fulfillmentOrigin || "JP").toUpperCase();
+  const weightKg = Number(input.weightKg ?? 0);
+
+  const tiered = calculateDepositV2(totalVnd);
+  const parsedRequested = parseDepositPercent(input.depositPercent);
+  const effectivePercent = (
+    parsedRequested !== null ? Math.max(parsedRequested, tiered.depositPercent) : tiered.depositPercent
+  ) as DepositPercent;
+
+  const isLowTierWeighedJp =
+    tiered.tier === "LOW" && origin !== "VN" && Number.isFinite(weightKg) && weightKg > 0 && shippingFeeVnd > 0;
+
+  const depositAmountVnd = isLowTierWeighedJp
+    ? totalVnd
+    : getDepositAmount(baseOrderCostVnd, effectivePercent);
+
+  return {
+    tier: tiered.tier,
+    depositPercent: effectivePercent,
+    depositAmountVnd,
+    remainingAmountVnd: Math.max(0, totalVnd - depositAmountVnd),
+    totalVnd,
+    includesShippingInUpfront: isLowTierWeighedJp,
+  };
+}
+
+/**
+ * Determines exact paymentStatus after upfront deposit payment completes:
+ * only marks PAID_100 when origin is VN OR international weight > 0 and paidVnd >= totalVnd.
+ */
+export function resolveDepositPaymentStatus(params: {
+  depositPercent: number;
+  fulfillmentOrigin?: string | null;
+  weightKg?: number | null;
+  paidVnd: number;
+  totalVnd: number;
+}): RecordedPaymentStatus {
+  if (params.depositPercent === 50) return "DEPOSITED_50";
+  if (params.depositPercent === 70) return "DEPOSITED_70";
+
+  const origin = (params.fulfillmentOrigin || "JP").toUpperCase();
+  if (origin === "VN") return "PAID_100";
+
+  const weightKg = Number(params.weightKg ?? 0);
+  if (Number.isFinite(weightKg) && weightKg > 0 && params.totalVnd > 0 && params.paidVnd >= params.totalVnd) {
+    return "PAID_100";
+  }
+  return "DEPOSITED_100";
+}
+
+export function getDepositTrackingTitle(depositPercent: number, recordedStatus?: string | null): string {
+  if (recordedStatus === "PAID_100") return "Đã ghi nhận thanh toán 100%";
+  if (recordedStatus === "DEPOSITED_100") return "Đã ghi nhận cọc 100% tiền hàng (chờ cước bay)";
+  if (depositPercent === 100) return "Đã ghi nhận thanh toán 100%";
+  if (depositPercent === 70 || recordedStatus === "DEPOSITED_70") return "Đã ghi nhận tiền cọc 70%";
+  return "Đã ghi nhận tiền cọc 50%";
 }

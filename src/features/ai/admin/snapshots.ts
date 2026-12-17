@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { DEPOSITED_PAYMENT_STATUSES } from "@/features/payments/policy";
 import { recentVietnamDateKeys, vietnamDateKey, vietnamDayStart } from "@/lib/vietnam-time";
 import { fetchLiveExchangeRate } from "@/features/pricing/exchange-rate";
 import { ADMIN_AI_MODULES } from "./definitions";
@@ -543,7 +544,7 @@ async function buildPaymentsSnapshot() {
       where: {
         status: "PENDING_DEPOSIT",
         OR: [
-          { paymentStatus: { in: ["DEPOSITED_50", "DEPOSITED_70", "PAID_100"] } },
+          { paymentStatus: { in: [...DEPOSITED_PAYMENT_STATUSES] } },
           { depositAmountVnd: { gt: 0 } },
         ],
       },

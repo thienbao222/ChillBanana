@@ -223,9 +223,14 @@ describe("Milestone 1 (R1): Luồng thu số dư đợt 2 (Balance Settlement) t
         "utf-8"
       );
 
+      const settlementContent = fs.readFileSync(
+        path.resolve("src/features/payments/settlement.ts"),
+        "utf-8"
+      );
       expect(fileContent).toContain('isBalanceSettlement');
-      expect(fileContent).toContain('kind: "BALANCE"');
-      expect(fileContent).toContain('action: isBalanceSettlement ? "ORDER_BALANCE_SETTLED" : "ORDER_PAYMENT_RECORDED"');
+      expect(fileContent).toContain('settleOrderBalance');
+      expect(settlementContent).toContain('kind: "BALANCE"');
+      expect(settlementContent).toContain('"ORDER_BALANCE_SETTLED"');
     });
 
     it("trang tracking hiển thị giao diện tất toán đợt 2 kèm VietQR và nút VNPAY BALANCE", () => {

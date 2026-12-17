@@ -26,7 +26,7 @@ import {
   JpVnProductCategory,
 } from "@/features/pricing/customs-categories";
 import { JAPAN_SUPPORTED_STORES } from "@/features/pricing/japan-stores";
-import { calculateDepositV2 } from "@/features/payments/policy";
+import { calculateDepositV2, calculateDepositSummary } from "@/features/payments/policy";
 
 export default function NeoDaylightCosmos() {
   const { totalItems, openCart, addToCart, pricingConfig } = useCart();
@@ -332,12 +332,14 @@ export default function NeoDaylightCosmos() {
     }
   }, [allowedDepositChoices, depositChoice]);
 
-  const depositVnd =
-    depositChoice === "100"
-      ? baseOrderCost
-      : depositChoice === "70"
-      ? Math.round(baseOrderCost * 0.7)
-      : Math.round(baseOrderCost * 0.5);
+  const depositSummary = calculateDepositSummary({
+    baseOrderCostVnd: baseOrderCost,
+    shippingFeeVnd: estimatedShippingVnd,
+    weightKg,
+    depositPercent: Number(depositChoice),
+    fulfillmentOrigin: "JP",
+  });
+  const depositVnd = depositSummary.depositAmountVnd;
 
   // Thêm vào giỏ hàng
   const handleAddToCart = () => {

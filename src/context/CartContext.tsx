@@ -11,7 +11,7 @@ import {
   type ProgressiveServiceFeeBreakdown,
 } from "@/features/pricing/calculator";
 import { useToast } from "@/context/ToastContext";
-import { calculateDepositV2 } from "@/features/payments/policy";
+import { calculateDepositV2, calculateDepositSummary } from "@/features/payments/policy";
 
 export type DepositOption = 50 | 70 | 100;
 
@@ -410,19 +410,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Đặt cọc 50%, 70% hoặc Thanh toán 100%
+  // Đặt cọc 50%, 70% hoặc Thanh toán 100% (đơn < 1tr đã có cân nặng thu đủ cả cước bay)
   const deposit50Vnd = Math.round(baseOrderCostVnd * 0.5);
   const deposit70Vnd = Math.round(baseOrderCostVnd * 0.7);
   const effectiveDepositOption = depositOption < allowedDepositOptions[0] ? allowedDepositOptions[0] : depositOption;
-  const depositAmountVnd =
-    effectiveDepositOption === 100
-      ? baseOrderCostVnd
-      : effectiveDepositOption === 70
-      ? deposit70Vnd
-      : deposit50Vnd;
+  const depositSummary = calculateDepositSummary({
+    baseOrderCostVnd,
+    shippingFeeVnd,
+    weightKg: jpItemsWeightKg,
+    depositPercent: effectiveDepositOption,
+    fulfillmentOrigin: hasOnlyVnItems ? "VN" : "JP",
+  });
+  const depositAmountVnd = depositSummary.depositAmountVnd;
   // Số tiền còn lại khi nhận hàng = Tổng tiền đơn hàng - Số tiền thanh toán ngay
-  // Đảm bảo nguyên tắc bảo toàn: Tổng = Cần thanh toán ngay + Còn lại khi nhận hàng (không bị hụt cước bay)
-  const remainingAmountVnd = Math.max(0, targetTotalVnd - depositAmountVnd);
+  const remainingAmountVnd = depositSummary.remainingAmountVnd;
   const isShippingWeightPending = totalWeightKg <= 0;
 
   return (

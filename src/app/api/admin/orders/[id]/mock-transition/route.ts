@@ -142,7 +142,12 @@ export async function POST(
         if (totalPaid >= order.totalVnd && order.totalVnd > 0) {
           rollbackUpdateData.paymentStatus = "PAID_100";
         } else if (totalPaid > 0) {
-          rollbackUpdateData.paymentStatus = order.depositPercent === 70 ? "DEPOSITED_70" : "DEPOSITED_50";
+          rollbackUpdateData.paymentStatus =
+            order.depositPercent === 100
+              ? "DEPOSITED_100"
+              : order.depositPercent === 70
+              ? "DEPOSITED_70"
+              : "DEPOSITED_50";
         } else {
           rollbackUpdateData.paymentStatus = "UNPAID";
         }

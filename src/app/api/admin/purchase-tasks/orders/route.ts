@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/admin-guard";
+import { DEPOSITED_PAYMENT_STATUSES } from "@/features/payments/policy";
 import { detectPlatform } from "@/features/purchasing/service";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest) {
     const orders = await prisma.order.findMany({
       where: {
         status: "PURCHASING_JP",
-        paymentStatus: { in: ["DEPOSITED_50", "DEPOSITED_70", "PAID_100"] },
+        paymentStatus: { in: [...DEPOSITED_PAYMENT_STATUSES] },
         isPriceVerified: true,
         originalUrl: { not: null },
         purchaseTask: { is: null },

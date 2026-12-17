@@ -25,7 +25,7 @@ import {
   getCategoryCustomsInfo,
 } from "@/features/pricing/customs-categories";
 import { JAPAN_SUPPORTED_STORES } from "@/features/pricing/japan-stores";
-import { calculateDepositV2 } from "@/features/payments/policy";
+import { calculateDepositV2, calculateDepositSummary } from "@/features/payments/policy";
 
 export default function OrderCalculator() {
   const { addToCart, items, clearCart, pricingConfig } = useCart();
@@ -302,12 +302,18 @@ export default function OrderCalculator() {
     }
   }, [allowedDepositChoices, depositChoice]);
 
-  const effectiveDepositAmountVnd =
-    depositChoice === "100"
-      ? effectiveBaseOrderCostVnd
-      : depositChoice === "70"
-      ? effectiveDeposit70Vnd
-      : effectiveDeposit50Vnd;
+  const calcDepositSummary = calculateDepositSummary({
+    baseOrderCostVnd: effectiveBaseOrderCostVnd,
+    shippingFeeVnd: calc.shippingFeeVnd,
+    weightKg,
+    depositPercent: Number(depositChoice),
+    fulfillmentOrigin: "JP",
+  });
+  const effectiveDepositAmountVnd = calcDepositSummary.depositAmountVnd;
+  const upfront100Vnd =
+    calculatorTieredPolicy.tier === "LOW" && weightKg > 0 && calc.shippingFeeVnd > 0
+      ? effectiveTotalVnd
+      : effectiveBaseOrderCostVnd;
 
   // ---- VNPAY: Chuyển hướng đến trang thanh toán ----
   const handleVnpayPayment = async (order: any) => {
@@ -1700,7 +1706,7 @@ export default function OrderCalculator() {
                           <div>
                             <p className="text-xs font-bold text-slate-800">Thanh toán 100%</p>
                             <p className="text-[11px] text-banana-800 font-bold">
-                              {effectiveBaseOrderCostVnd.toLocaleString("vi-VN")} đ
+                              {upfront100Vnd.toLocaleString("vi-VN")} đ
                             </p>
                           </div>
                         </label>

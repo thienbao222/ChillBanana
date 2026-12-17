@@ -1,7 +1,7 @@
 # Danh Sách Việc Sống — ChillBanana (Mode B)
 
 - [x] **Lát 0:** Tạo nhánh `agent/complete-workflow-v4`, chạy baseline (`unit`, `integration`, `eval`, `build`), ghi `docs/audit/00-baseline.md` và `tasks/plan.md`.
-- [ ] **Lát 1:** Tạo `src/features/payments/settlement.ts`; sửa luật cọc `<1M` có cân/chưa cân; thêm hoàn tiền `REFUND`; chặn `vnpay-return` ghi nhận DB; dọn 5 đường thanh toán trùng lặp + test thất bại trước.
+- [x] **Lát 1:** Tạo `src/features/payments/settlement.ts`; sửa luật cọc `<1M` có cân/chưa cân; thêm hoàn tiền `REFUND`; chặn `vnpay-return` ghi nhận DB; dọn 5 đường thanh toán trùng lặp + test thất bại trước.
 - [ ] **Lát 2:** Thêm `POST /api/payment/webhook/bank-transfer` + cập nhật `.env.example` / `tasks/needs-human.md`; siết `roles` cho `requireAdmin` trên `/api/vn-jp-shipments` & `/api/orders/[id]` + test.
 - [ ] **Lát 3:** Tạo `src/features/orders/quote-verification.ts` thống nhất duyệt báo giá; đồng bộ cọc khi sửa cân Tokyo; sửa `period-close.ts` & `reports/route.ts` (`DELIVERED_JP`) + cập nhật test.
 - [ ] **Lát 4:** Sửa 3 agent & orchestrator trong `src/features/ai-workspace/` + cập nhật `ai-workspace.test.ts`.

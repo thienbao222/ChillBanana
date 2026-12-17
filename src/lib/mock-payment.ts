@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getRecordedPaymentStatus } from "@/features/payments/policy";
+import { getRecordedPaymentStatus, resolveDepositPaymentStatus, getDepositTrackingTitle } from "@/features/payments/policy";
 
 export type MockPaymentOutcome = "success" | "failed" | "pending" | "timeout";
 
@@ -28,7 +28,10 @@ export async function applyMockPaymentOutcome(attemptId: string, outcome: MockPa
 
   const isBalancePayment =
     attempt.order.status === "WAREHOUSE_VN" &&
-    (attempt.order.paymentStatus === "DEPOSITED_50" || attempt.order.paymentStatus === "DEPOSITED_70");
+    (attempt.order.paymentStatus === "DEPOSITED_50" ||
+      attempt.order.paymentStatus === "DEPOSITED_70" ||
+      attempt.order.paymentStatus === "DEPOSITED_100" ||
+      attempt.order.paymentStatus === "PENDING_RECONCILE");
 
   const isDepositPayment =
     attempt.order.status === "PENDING_DEPOSIT" &&
@@ -62,7 +65,7 @@ export async function applyMockPaymentOutcome(attemptId: string, outcome: MockPa
             where: {
               id: attempt.orderId,
               status: "WAREHOUSE_VN",
-              paymentStatus: { in: ["DEPOSITED_50", "DEPOSITED_70"] },
+              paymentStatus: { in: ["DEPOSITED_50", "DEPOSITED_70", "DEPOSITED_100", "PENDING_RECONCILE"] },
             },
             data: {
               paymentStatus: "PAID_100",
@@ -99,7 +102,13 @@ export async function applyMockPaymentOutcome(attemptId: string, outcome: MockPa
         } else {
           const isVnOrigin = (attempt.order as { fulfillmentOrigin?: string }).fulfillmentOrigin === "VN";
           const nextStatus = isVnOrigin ? "WAREHOUSE_VN" : "PURCHASING_JP";
-          const recordedStatus = getRecordedPaymentStatus(attempt.order.depositPercent);
+          const recordedStatus = resolveDepositPaymentStatus({
+            depositPercent: attempt.order.depositPercent,
+            fulfillmentOrigin: attempt.order.fulfillmentOrigin,
+            weightKg: attempt.order.weightKg,
+            paidVnd: attempt.amountVnd,
+            totalVnd: attempt.order.totalVnd,
+          });
           const claimedOrder = await tx.order.updateMany({
             where: {
               id: attempt.orderId,
@@ -133,8 +142,8 @@ export async function applyMockPaymentOutcome(attemptId: string, outcome: MockPa
                 orderId: attempt.orderId,
                 status: nextStatus,
                 title: isVnOrigin
-                  ? (attempt.order.depositPercent === 100 ? "Thanh toán 100% thành công (Sẵn kho VN)" : "Thanh toán cọc 50% thành công (Sẵn kho VN)")
-                  : (attempt.order.depositPercent === 100 ? "Thanh toán 100% thành công (Live Demo)" : "Thanh toán cọc 50% thành công (Live Demo)"),
+                  ? (recordedStatus === "PAID_100" ? "Thanh toán 100% thành công (Sẵn kho VN)" : `${getDepositTrackingTitle(attempt.order.depositPercent, recordedStatus)} (Sẵn kho VN)`)
+                  : (recordedStatus === "PAID_100" ? "Thanh toán 100% thành công (Live Demo)" : `${getDepositTrackingTitle(attempt.order.depositPercent, recordedStatus)} (Live Demo)`),
                 description: isVnOrigin
                   ? `Hệ thống ghi nhận thanh toán ${attempt.amountVnd.toLocaleString("vi-VN")} đ. Hàng có sẵn tại kho VN, sẵn sàng đóng gói giao nội địa.`
                   : `Hệ thống ghi nhận thanh toán mô phỏng ${attempt.amountVnd.toLocaleString("vi-VN")} đ. Đơn hàng chuyển sang bước mua hàng tại Nhật.`,

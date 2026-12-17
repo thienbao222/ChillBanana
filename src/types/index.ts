@@ -8,7 +8,7 @@ export type OrderStatus =
   | "COMPLETED"        // Giao hàng thành công
   | "CANCELLED";       // Đã hủy đơn hàng
 
-export type PaymentStatus = "UNPAID" | "DEPOSITED_50" | "DEPOSITED_70" | "PAID_100" | "REFUNDED";
+export type PaymentStatus = "UNPAID" | "DEPOSITED_50" | "DEPOSITED_70" | "DEPOSITED_100" | "PAID_100" | "PENDING_RECONCILE" | "REFUNDED";
 export type PaymentMethod = "VIETQR" | "VNPAY" | "MOMO" | "COD";
 export type AIPersonality = "omotenashi" | "vietnamese";
 
