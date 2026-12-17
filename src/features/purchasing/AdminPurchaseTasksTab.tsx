@@ -126,6 +126,7 @@ function platformGuidance(platform: string) {
 
 function paymentStatusLabel(status: string) {
   if (status === "PAID_100") return "Đã thanh toán 100%";
+  if (status === "DEPOSITED_100") return "Đã cọc 100% tiền hàng (chờ cước)";
   if (status === "DEPOSITED_70") return "Đã cọc 70%";
   if (status === "DEPOSITED_50") return "Đã cọc 50%";
   return status;
@@ -166,6 +167,9 @@ export default function PurchaseTasksTab() {
   const [actionNote, setActionNote] = useState("");
   const [actionExtId, setActionExtId] = useState("");
   const [actionStaff, setActionStaff] = useState("");
+  const [actionPriceJpy, setActionPriceJpy] = useState("");
+  const [actionFxRate, setActionFxRate] = useState("170");
+  const [actionReceiptUrl, setActionReceiptUrl] = useState("");
   const [actioning, setActioning] = useState(false);
   const [actionMsg, setActionMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -266,10 +270,17 @@ export default function PurchaseTasksTab() {
     setActioning(true);
     setActionMsg(null);
     try {
-      const body: Record<string, string> = { action: actionType };
+      const body: Record<string, unknown> = { action: actionType };
       if (actionNote) body.adminNote = actionNote;
       if (actionExtId) body.externalOrderId = actionExtId;
       if (actionStaff) body.staffName = actionStaff;
+      if (actionType === "complete") {
+        const parsedJpy = Number(actionPriceJpy);
+        const parsedFx = Number(actionFxRate);
+        if (Number.isFinite(parsedJpy) && parsedJpy > 0) body.actualPriceJpy = parsedJpy;
+        if (Number.isFinite(parsedFx) && parsedFx > 0) body.fxRate = parsedFx;
+        if (actionReceiptUrl.trim()) body.receiptUrl = actionReceiptUrl.trim();
+      }
 
       const res = await fetch(`/api/admin/purchase-tasks/${actionTask.id}`, {
         method: "PATCH",
@@ -297,6 +308,9 @@ export default function PurchaseTasksTab() {
     setActionNote("");
     setActionExtId("");
     setActionStaff("");
+    setActionPriceJpy(type === "complete" && task.order?.priceJpy ? String(task.order.priceJpy) : "");
+    setActionFxRate("170");
+    setActionReceiptUrl("");
     setActionMsg(null);
   }
 
@@ -630,6 +644,42 @@ export default function PurchaseTasksTab() {
                       placeholder="VD: Nguyen Van A"
                       value={actionStaff}
                       onChange={e => setActionStaff(e.target.value)}
+                      className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg outline-none focus:border-sky-400"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-xs text-slate-600 block mb-1">Giá mua thực tế (¥ JPY)</label>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        placeholder="VD: 3500"
+                        value={actionPriceJpy}
+                        onChange={e => setActionPriceJpy(e.target.value)}
+                        className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg outline-none focus:border-sky-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-slate-600 block mb-1">Tỷ giá hạch toán (đ/¥)</label>
+                      <input
+                        type="number"
+                        min="1"
+                        step="0.1"
+                        placeholder="VD: 170"
+                        value={actionFxRate}
+                        onChange={e => setActionFxRate(e.target.value)}
+                        className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg outline-none focus:border-sky-400"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-xs text-slate-600 block mb-1">Link hóa đơn / biên lai sàn (tùy chọn)</label>
+                    <input
+                      type="url"
+                      placeholder="https://..."
+                      value={actionReceiptUrl}
+                      onChange={e => setActionReceiptUrl(e.target.value)}
                       className="w-full px-3 py-1.5 text-xs border border-slate-200 rounded-lg outline-none focus:border-sky-400"
                     />
                   </div>

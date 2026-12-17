@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import {
-  RefreshCw, TrendingUp, BarChart3, ShoppingBag, Package, AlertCircle, Sparkles,
+  RefreshCw, TrendingUp, BarChart3, ShoppingBag, Package, AlertCircle, Sparkles, Lock, Download,
 } from "lucide-react";
 import { useAdminToast } from "@/context/AdminToastContext";
 import DailyInsightCard from "@/features/ai/admin/DailyInsightCard";
@@ -13,6 +13,20 @@ export default function ReportsTab({ onOpenAgent }: { onOpenAgent?: () => void }
   const [loadingReport, setLoadingReport] = useState(false);
   const [funnelData, setFunnelData] = useState<any>(null);
   const [loadingFunnel, setLoadingFunnel] = useState(false);
+  const [closedPeriods, setClosedPeriods] = useState<any[]>([]);
+  const [closePeriodInput, setClosePeriodInput] = useState(() => new Date().toISOString().slice(0, 7));
+  const [closeNotes, setCloseNotes] = useState("");
+  const [closingPeriod, setClosingPeriod] = useState(false);
+
+  const fetchClosedPeriods = async () => {
+    try {
+      const res = await fetch("/api/admin/finance/close-period");
+      const data = await res.json();
+      if (res.ok && data.success) setClosedPeriods(data.periods || []);
+    } catch {
+      // Tài khoản không phải SUPER_ADMIN hoặc chưa có dữ liệu chốt kỳ
+    }
+  };
 
   const fetchReport = async () => {
     setLoadingReport(true);
@@ -37,7 +51,32 @@ export default function ReportsTab({ onOpenAgent }: { onOpenAgent?: () => void }
   useEffect(() => {
     fetchReport();
     fetchFunnel();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    fetchClosedPeriods();
+  }, []);
+
+  const handleClosePeriod = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setClosingPeriod(true);
+    try {
+      const res = await fetch("/api/admin/finance/close-period", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ period: closePeriodInput.trim(), notes: closeNotes.trim() || undefined }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        adminToast.success(data.message || `Đã chốt kỳ ${closePeriodInput}`);
+        setCloseNotes("");
+        await fetchClosedPeriods();
+      } else {
+        adminToast.error(data.error || "Không thể chốt kỳ kế toán.");
+      }
+    } catch {
+      adminToast.error("Lỗi kết nối khi chốt kỳ kế toán.");
+    } finally {
+      setClosingPeriod(false);
+    }
+  }; // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
           <div className="space-y-6">
@@ -53,7 +92,7 @@ export default function ReportsTab({ onOpenAgent }: { onOpenAgent?: () => void }
                   Thống Kê Doanh Thu & Mặt Hàng Bán Chạy
                 </h2>
                 <p className="text-xs text-slate-400 mt-1 max-w-2xl">
-                  Dữ liệu tổng hợp từ PostgreSQL (Neon). Doanh thu thực thu chỉ tính các đơn hàng đã nhận cọc (DEPOSITED_50 / PAID_100).
+                  Dữ liệu tổng hợp trực tiếp từ PostgreSQL. Hỗ trợ hạch toán chi phí thực tế, chốt kỳ và xuất báo cáo chuẩn kế toán (DEPOSITED_50 / DEPOSITED_70 / DEPOSITED_100 / PAID_100).
                 </p>
               </div>
               <div className="flex gap-2">
@@ -64,34 +103,14 @@ export default function ReportsTab({ onOpenAgent }: { onOpenAgent?: () => void }
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Hỏi AI Agent</span>
                 </button>
-                <button
-                  onClick={() => {
-                    const csvLines = [
-                      "BÁO CÁO DOANH THU CHILLBANANA",
-                      `Tổng số đơn: ${reportData?.kpi?.totalOrders || 0}`,
-                      `Doanh thu thực thu: ${reportData?.kpi?.actualRevenue || 0} VND`,
-                      "",
-                      "Danh mục,Số đơn,Doanh thu (VND)"
-                    ];
-                    if (reportData?.categoryBreakdown) {
-                      reportData.categoryBreakdown.forEach((c: any) => {
-                        csvLines.push(`${c.label},${c.count},${c.revenue}`);
-                      });
-                    }
-                    const blob = new Blob(["\uFEFF" + csvLines.join("\n")], { type: 'text/csv;charset=utf-8;' });
-                    const url = URL.createObjectURL(blob);
-                    const link = document.createElement("a");
-                    link.setAttribute("href", url);
-                    link.setAttribute("download", `bao-cao-doanh-thu-${new Date().toISOString().slice(0,10)}.csv`);
-                    document.body.appendChild(link);
-                    link.click();
-                    document.body.removeChild(link);
-                  }}
-                  disabled={!reportData}
-                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-2xl shadow transition-all flex items-center space-x-2 shrink-0 disabled:opacity-50"
+                <a
+                  href="/api/admin/reports/export?format=csv"
+                  download
+                  className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-2xl shadow transition-all flex items-center space-x-2 shrink-0"
                 >
-                  <span>Xuất CSV</span>
-                </button>
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Xuất CSV Kế Toán</span>
+                </a>
                 <button
                   onClick={fetchReport}
                   className="px-4 py-2.5 bg-banana-500 hover:bg-banana-400 text-navy-950 font-bold text-xs rounded-2xl shadow transition-all flex items-center space-x-2 shrink-0"
@@ -133,6 +152,45 @@ export default function ReportsTab({ onOpenAgent }: { onOpenAgent?: () => void }
                     <div className="text-[11px] text-slate-500 mt-1">Dựa trên tổng giá trị đơn</div>
                   </div>
                 </div>
+
+                {/* V2 Accounting KPI Row & VN -> JP Summary */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                  <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-sm">
+                    <span className="text-[11px] font-medium text-slate-500">GMV (Giá trị hàng hóa)</span>
+                    <div className="text-lg font-bold text-navy-900 mt-1 font-mono">{(reportData.kpi.gmv || 0).toLocaleString("vi-VN")} đ</div>
+                  </div>
+                  <div className="bg-white p-4 rounded-3xl border border-slate-200 shadow-sm">
+                    <span className="text-[11px] font-medium text-slate-500">Doanh Thu Phí &amp; Cước</span>
+                    <div className="text-lg font-bold text-indigo-700 mt-1 font-mono">{(reportData.kpi.doanhThuDichVu || 0).toLocaleString("vi-VN")} đ</div>
+                  </div>
+                  <div className="bg-white p-4 rounded-3xl border border-emerald-200 shadow-sm">
+                    <span className="text-[11px] font-medium text-emerald-700">Tiền Thực Thu (Ledger)</span>
+                    <div className="text-lg font-bold text-emerald-700 mt-1 font-mono">{(reportData.kpi.tienThucThu || 0).toLocaleString("vi-VN")} đ</div>
+                  </div>
+                  <div className="bg-white p-4 rounded-3xl border border-rose-200 shadow-sm">
+                    <span className="text-[11px] font-medium text-rose-700">Chi Phí Thực Tế</span>
+                    <div className="text-lg font-bold text-rose-700 mt-1 font-mono">{(reportData.kpi.chiPhiThuc || 0).toLocaleString("vi-VN")} đ</div>
+                  </div>
+                  <div className="bg-white p-4 rounded-3xl border border-banana-300 shadow-sm bg-banana-50/40">
+                    <span className="text-[11px] font-medium text-navy-900">Lợi Nhuận Gộp (Đơn đủ GOODS_JPY)</span>
+                    <div className="text-lg font-bold text-emerald-700 mt-1 font-mono">{(reportData.kpi.loiNhuanGop || 0).toLocaleString("vi-VN")} đ</div>
+                  </div>
+                </div>
+
+                {reportData.vnJpSummary && (
+                  <div className="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <div className="text-xs font-bold text-navy-900">✈️ Tuyến Vận Chuyển Ký Gửi VN → JP</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        Đang xử lý: <strong>{reportData.vnJpSummary.activeShipments}</strong> • Đã phát tại Nhật (DELIVERED_JP): <strong className="text-emerald-700">{reportData.vnJpSummary.completedShipments}</strong> • Tổng cân tính cước: <strong>{reportData.vnJpSummary.totalChargeableWeightKg} kg</strong>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[11px] text-slate-500">Tổng cước VN → JP</div>
+                      <div className="text-lg font-bold font-mono text-indigo-700">{(reportData.vnJpSummary.totalShippingFeeVnd || 0).toLocaleString("vi-VN")} đ</div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Phân loại khách hàng */}
                 {reportData.customerTypeBreakdown && (
@@ -419,6 +477,66 @@ export default function ReportsTab({ onOpenAgent }: { onOpenAgent?: () => void }
                 <AlertCircle className="w-5 h-5 mr-2" /> Không tải được dữ liệu báo cáo.
               </div>
             )}
+
+            {/* Chốt Kỳ Kế Toán Tháng (Period Close) */}
+            <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-navy-900" />
+                  <h3 className="font-bold text-slate-900 text-sm">Khóa Sổ &amp; Chốt Kỳ Kế Toán (Period Close)</h3>
+                </div>
+                <span className="text-[11px] text-slate-500">{closedPeriods.length} kỳ đã chốt</span>
+              </div>
+
+              <form onSubmit={handleClosePeriod} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Kỳ kế toán (YYYY-MM)</label>
+                  <input
+                    type="text"
+                    required
+                    pattern="\d{4}-\d{2}"
+                    value={closePeriodInput}
+                    onChange={(e) => setClosePeriodInput(e.target.value)}
+                    placeholder="2026-12"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 font-mono"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Ghi chú chốt sổ</label>
+                  <input
+                    type="text"
+                    value={closeNotes}
+                    onChange={(e) => setCloseNotes(e.target.value)}
+                    placeholder="VD: Đã đối soát VietQR & chi phí kho Tokyo tháng này"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={closingPeriod}
+                  className="px-4 py-2 rounded-xl bg-navy-900 hover:bg-slate-800 text-white font-bold text-xs disabled:opacity-50"
+                >
+                  {closingPeriod ? "Đang chốt..." : "Chốt kỳ kế toán"}
+                </button>
+              </form>
+
+              {closedPeriods.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+                  {closedPeriods.slice(0, 6).map((p: any) => (
+                    <div key={p.id} className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs flex justify-between items-center">
+                      <div>
+                        <div className="font-mono font-bold text-navy-900">Kỳ {p.period} ({p.ordersCount} đơn)</div>
+                        <div className="text-[11px] text-slate-500">Chốt bởi: {p.closedBy} {p.notes ? `• ${p.notes}` : ""}</div>
+                      </div>
+                      <div className="text-right font-mono">
+                        <div className="text-[11px] text-slate-500">GMV: {Number(p.totalGmvVnd).toLocaleString("vi-VN")} đ</div>
+                        <div className="font-bold text-emerald-700">Lãi gộp: {Number(p.grossProfitVnd).toLocaleString("vi-VN")} đ</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
   );
 }

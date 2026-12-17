@@ -18,15 +18,21 @@ import {
   ChevronRight,
   Ban,
   Mail,
-  Sparkles
+  Sparkles,
+  Clock,
+  Calculator,
+  Wallet
 } from "lucide-react";
 import Link from "next/link";
 import { OrderStatus, StoredOrder } from "@/types";
 import { useAdminToast } from "@/context/AdminToastContext";
 import { ORDER_STATUS_FLOW, ORDER_STATUS_FLOW_VN_ORIGIN, getPreviousOrderStatus, ORDER_STATUS_LABELS_VI } from "@/features/orders/policy";
+import { getPaymentStatusLabelVi, isDepositPaid } from "@/features/payments/policy";
 import { DEFAULT_PRICING_CONFIG, calculateProgressiveServiceFee, type PricingConfigValues } from "@/features/pricing/calculator";
 import { parseOrderItemSource } from "@/features/orders/item-source";
 import ControlledEmailModal from "./ControlledEmailModal";
+import OrderCostsModal from "./OrderCostsModal";
+import QuoteQueueModal from "./QuoteQueueModal";
 
 const ORDER_STATUS_LABELS: Record<string, string> = {
   PENDING_DEPOSIT: `1. ${ORDER_STATUS_LABELS_VI.PENDING_DEPOSIT}`,
@@ -113,6 +119,8 @@ export default function OrderManagementTab({
   const [rollbackReason, setRollbackReason] = useState("");
   const [rollbackConfirmedCompleted, setRollbackConfirmedCompleted] = useState(false);
   const [isRollingBack, setIsRollingBack] = useState(false);
+  const [costModalOrderCode, setCostModalOrderCode] = useState<string | null>(null);
+  const [showQuoteQueue, setShowQuoteQueue] = useState(false);
 
   // Sync external search term, filter & status
   useEffect(() => {
@@ -384,9 +392,18 @@ export default function OrderManagementTab({
     }
   };
 
+  const getExpectedPaymentAmountVnd = (order: StoredOrder) => {
+    const isBalance =
+      (isDepositPaid(order.paymentStatus) && order.paymentStatus !== "PAID_100") ||
+      order.paymentStatus === "PENDING_RECONCILE";
+    return isBalance
+      ? Math.max(0, (order.totalVnd || 0) - (order.depositAmountVnd || 0))
+      : order.depositAmountVnd;
+  };
+
   const openPaymentRecordModal = (order: StoredOrder) => {
     setPaymentRecordOrder(order);
-    setPaymentAmountVnd(String(order.depositAmountVnd));
+    setPaymentAmountVnd(String(getExpectedPaymentAmountVnd(order)));
     setPaymentReference("");
   };
 
@@ -394,10 +411,11 @@ export default function OrderManagementTab({
     e.preventDefault();
     if (!paymentRecordOrder) return;
     const order = paymentRecordOrder;
+    const expectedAmount = getExpectedPaymentAmountVnd(order);
     const amountVnd = Number(paymentAmountVnd);
     const reference = paymentReference.trim();
-    if (!Number.isSafeInteger(amountVnd) || amountVnd !== order.depositAmountVnd) {
-      adminToast.error(`Số tiền phải khớp với ${order.depositAmountVnd.toLocaleString("vi-VN")} đ.`);
+    if (!Number.isSafeInteger(amountVnd) || amountVnd !== expectedAmount) {
+      adminToast.error(`Số tiền phải khớp với ${expectedAmount.toLocaleString("vi-VN")} đ.`);
       return;
     }
     if (reference.length < 4 || reference.length > 120) {
@@ -415,7 +433,14 @@ export default function OrderManagementTab({
       const data = await res.json();
       if (res.ok && data.success) {
         setPaymentRecordOrder(null);
-        adminToast.success(`Đã ghi nhận thanh toán đơn #${order.orderCode}. Đơn hàng đã tự động chuyển sang hàng đợi mua hàng (PURCHASING_JP).`);
+        const isBal =
+          (isDepositPaid(order.paymentStatus) && order.paymentStatus !== "PAID_100") ||
+          order.paymentStatus === "PENDING_RECONCILE";
+        adminToast.success(
+          isBal
+            ? `Đã tất toán số dư 100% đơn #${order.orderCode}. Sẵn sàng giao nội địa.`
+            : `Đã ghi nhận thanh toán cọc đơn #${order.orderCode}. Hệ thống đã tự động chuyển sang bước xử lý tiếp theo.`
+        );
         fetchOrders();
       } else {
         adminToast.error(data.error || "Không thể ghi nhận thanh toán.");
@@ -532,7 +557,7 @@ export default function OrderManagementTab({
             status === selectedOrder.status ||
             (status === nextStatus &&
               (status !== "PURCHASING_JP" ||
-                (selectedOrder.isPriceVerified && ["DEPOSITED_50", "DEPOSITED_70", "PAID_100"].includes(selectedOrder.paymentStatus))))
+                (selectedOrder.isPriceVerified && isDepositPaid(selectedOrder.paymentStatus))))
           );
         })
     : [];
@@ -640,6 +665,15 @@ export default function OrderManagementTab({
                 >
                   <RefreshCw className={`w-4 h-4 ${loadingOrders ? "animate-spin" : ""}`} />
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setShowQuoteQueue(true)}
+                  className="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-2xl text-xs font-bold flex items-center space-x-1.5 transition-colors"
+                  title="Mở hàng đợi duyệt báo giá quá hạn SLA 4 giờ"
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Hàng đợi 4h</span>
+                </button>
               </div>
             </div>
 
@@ -731,20 +765,14 @@ export default function OrderManagementTab({
                                   ? "bg-rose-100 text-rose-700"
                                   : ord.paymentStatus === "DEPOSITED_50"
                                   ? "bg-amber-100 text-amber-800"
-                                  : ord.paymentStatus === "DEPOSITED_70"
+                                  : ord.paymentStatus === "DEPOSITED_70" || ord.paymentStatus === "DEPOSITED_100"
                                   ? "bg-teal-100 text-teal-800"
+                                  : ord.paymentStatus === "PENDING_RECONCILE"
+                                  ? "bg-orange-100 text-orange-800"
                                   : "bg-emerald-100 text-emerald-800"
                               }`}
                             >
-                              {ord.paymentStatus === "REFUNDED"
-                                ? "Đã hoàn tiền"
-                                : ord.paymentStatus === "UNPAID"
-                                ? "Chưa cọc"
-                                : ord.paymentStatus === "DEPOSITED_50"
-                                ? "Cọc 50%"
-                                : ord.paymentStatus === "DEPOSITED_70"
-                                ? "Cọc 70%"
-                                : "Đã trả 100%"}
+                              {getPaymentStatusLabelVi(ord.paymentStatus)}
                             </span>
                           </td>
                           <td className="p-4">
@@ -776,6 +804,26 @@ export default function OrderManagementTab({
                                       <span>Duyệt Giá</span>
                                     </button>
                                   )}
+                                  {(ord.status === "WAREHOUSE_VN" || ord.paymentStatus === "PENDING_RECONCILE") &&
+                                    isDepositPaid(ord.paymentStatus) &&
+                                    ord.paymentStatus !== "PAID_100" && (
+                                      <button
+                                        onClick={() => openPaymentRecordModal(ord)}
+                                        title="Ghi nhận tất toán số dư đợt 2 qua VietQR"
+                                        className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm transition-all flex items-center space-x-1"
+                                      >
+                                        <Wallet className="w-3.5 h-3.5" />
+                                        <span>Ghi nhận tất toán</span>
+                                      </button>
+                                    )}
+                                  <button
+                                    onClick={() => setCostModalOrderCode(ord.orderCode)}
+                                    title="Sổ chi phí thực tế & Lợi nhuận gộp"
+                                    className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 font-bold text-xs rounded-xl transition-all flex items-center space-x-1"
+                                  >
+                                    <Calculator className="w-3.5 h-3.5 text-emerald-600" />
+                                    <span>Chi phí</span>
+                                  </button>
                                   <button
                                     onClick={() => openUpdateModal(ord)}
                                     title="Cập nhật tiến độ"
@@ -945,7 +993,7 @@ export default function OrderManagementTab({
                                 );
                               }
                             }}
-                            disabled={!ord.isPriceVerified || (ord.paymentStatus !== "UNPAID" && !["DEPOSITED_50", "DEPOSITED_70", "PAID_100"].includes(ord.paymentStatus))}
+                            disabled={!ord.isPriceVerified || (ord.paymentStatus !== "UNPAID" && !isDepositPaid(ord.paymentStatus))}
                             className="w-full py-1.5 bg-banana-500 hover:bg-banana-600 text-navy-950 font-bold rounded-lg text-[11px] transition-colors flex items-center justify-center space-x-1 disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             <span>
@@ -1264,11 +1312,23 @@ export default function OrderManagementTab({
                           {ord.productName}
                         </div>
                         {ord.status === "WAREHOUSE_VN" && ord.paymentStatus !== "PAID_100" && (
-                          <div className="text-[11px] bg-amber-50 text-amber-900 font-semibold px-2 py-1.5 rounded-lg border border-amber-200 flex justify-between items-center">
-                            <span>Chờ thu số dư:</span>
-                            <span className="font-mono font-bold text-amber-700">
-                              {Math.max(0, (ord.totalVnd || 0) - (ord.depositAmountVnd || 0)).toLocaleString("vi-VN")} đ
-                            </span>
+                          <div className="space-y-1.5">
+                            <div className="text-[11px] bg-amber-50 text-amber-900 font-semibold px-2 py-1.5 rounded-lg border border-amber-200 flex justify-between items-center">
+                              <span>Chờ thu số dư:</span>
+                              <span className="font-mono font-bold text-amber-700">
+                                {Math.max(0, (ord.totalVnd || 0) - (ord.depositAmountVnd || 0)).toLocaleString("vi-VN")} đ
+                              </span>
+                            </div>
+                            {isDepositPaid(ord.paymentStatus) && (
+                              <button
+                                type="button"
+                                onClick={() => openPaymentRecordModal(ord)}
+                                className="w-full py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-[11px] transition-colors flex items-center justify-center space-x-1"
+                              >
+                                <Wallet className="w-3 h-3" />
+                                <span>Ghi nhận tất toán (VietQR)</span>
+                              </button>
+                            )}
                           </div>
                         )}
                         {ord.status === "WAREHOUSE_VN" && ord.paymentStatus === "PAID_100" && (
@@ -1782,7 +1842,11 @@ export default function OrderManagementTab({
             </div>
             <form onSubmit={handleRecordPayment} className="p-6 space-y-4">
               <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-950">
-                Đối chiếu giao dịch ngân hàng trước khi xác nhận. Số tiền cần nhận: <strong>{paymentRecordOrder.depositAmountVnd.toLocaleString("vi-VN")} đ</strong> ({paymentRecordOrder.depositPercent}%).
+                Đối chiếu giao dịch ngân hàng trước khi xác nhận. Số tiền cần nhận:{" "}
+                <strong>{getExpectedPaymentAmountVnd(paymentRecordOrder).toLocaleString("vi-VN")} đ</strong>{" "}
+                ({isDepositPaid(paymentRecordOrder.paymentStatus) && paymentRecordOrder.paymentStatus !== "PAID_100"
+                  ? "Tất toán số dư đợt 2"
+                  : `${paymentRecordOrder.depositPercent}%`}).
               </div>
               <div>
                 <label htmlFor="manual-payment-amount" className="block text-sm font-bold text-slate-700 mb-1">Số tiền đã nhận (VND)</label>
@@ -1792,10 +1856,12 @@ export default function OrderManagementTab({
                 <label htmlFor="manual-payment-reference" className="block text-sm font-bold text-slate-700 mb-1">Mã tham chiếu / mã giao dịch ngân hàng</label>
                 <input id="manual-payment-reference" type="text" minLength={4} maxLength={120} required value={paymentReference} onChange={(e) => setPaymentReference(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3 py-2.5" placeholder="Ví dụ: FT26123456789" />
               </div>
-              <p className="text-xs text-slate-500">Sau khi ghi nhận, trạng thái mua hàng chưa tự chuyển. Nhân viên có thể kiểm tra lần cuối rồi bấm “Bắt đầu mua hàng”.</p>
+              <p className="text-xs text-slate-500">
+                Hệ thống sẽ tự động ghi sổ giao dịch VietQR và chuyển trạng thái đơn phù hợp (PURCHASING_JP / WAREHOUSE_VN hoặc PAID_100 khi tất toán đợt 2).
+              </p>
               <div className="flex justify-end gap-2 pt-1">
                 <button type="button" disabled={isRecordingPayment} onClick={() => setPaymentRecordOrder(null)} className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-bold disabled:opacity-50">Để sau</button>
-                <button type="submit" disabled={isRecordingPayment || Number(paymentAmountVnd) !== paymentRecordOrder.depositAmountVnd || paymentReference.trim().length < 4} className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50">{isRecordingPayment ? "Đang ghi nhận..." : "Xác nhận đã nhận tiền"}</button>
+                <button type="submit" disabled={isRecordingPayment || Number(paymentAmountVnd) !== getExpectedPaymentAmountVnd(paymentRecordOrder) || paymentReference.trim().length < 4} className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50">{isRecordingPayment ? "Đang ghi nhận..." : "Xác nhận đã nhận tiền"}</button>
               </div>
             </form>
           </div>
@@ -2228,7 +2294,7 @@ export default function OrderManagementTab({
               <div className="flex justify-between text-slate-600">
                 <span>Số tiền đã đặt cọc:</span>
                 <span className="font-mono font-bold text-emerald-700">
-                  - {packingSlipOrder.depositAmountVnd?.toLocaleString()} đ ({packingSlipOrder.paymentStatus === "PAID_100" ? "Đã trả 100%" : packingSlipOrder.paymentStatus === "DEPOSITED_70" ? "Đã cọc 70%" : packingSlipOrder.paymentStatus === "DEPOSITED_50" ? "Đã cọc 50%" : "Chưa thanh toán"})
+                  - {packingSlipOrder.depositAmountVnd?.toLocaleString()} đ ({getPaymentStatusLabelVi(packingSlipOrder.paymentStatus)})
                 </span>
               </div>
               <div className="flex justify-between text-navy-950 font-bold text-sm pt-1 border-t">
@@ -2407,6 +2473,17 @@ export default function OrderManagementTab({
           onSuccess={fetchOrders}
         />
       )}
+
+      <OrderCostsModal
+        orderCode={costModalOrderCode}
+        onClose={() => setCostModalOrderCode(null)}
+      />
+
+      <QuoteQueueModal
+        open={showQuoteQueue}
+        onClose={() => setShowQuoteQueue(false)}
+        onVerified={fetchOrders}
+      />
 
     </div>
   );
